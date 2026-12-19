@@ -33,3 +33,9 @@ export function itemMetadataHeader(text:string):{title:string;tags:string[]}|und
  const parts=match[1]!.split(/\s+[—–]\s+/u);
  return {title:parts.shift()!.trim(),tags:parts.flatMap(part=>part.split(',').map(s=>s.trim())).filter(Boolean)};
 }
+
+/** This copy annotation is metadata, not part of the modifier's wording. */
+export function fixedValueStat(text:string):{text:string;fixedValue:boolean}{
+ const clean=text.replace(/\s*[—–]\s*(?:Неизменяемое значение|Unscalable Value)\s*$/iu,'');
+ return {text:clean,fixedValue:clean!==text};
+}

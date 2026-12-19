@@ -1,3 +1,4 @@
+export const PROJECT_PAGE = 'https://github.com/Nicolayka/Exile-Compass';
 export const RELEASES_API = 'https://api.github.com/repos/Nicolayka/Exile-Compass/releases/latest';
 export const RELEASES_PAGE = 'https://github.com/Nicolayka/Exile-Compass/releases/latest';
 export type UpdateState = { status: 'idle' | 'available' | 'current' | 'unavailable' | 'error'; currentVersion: string; latestVersion?: string; checkedAt?: number };

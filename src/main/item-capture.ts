@@ -38,7 +38,7 @@ export function itemCapturePort(enabled: () => boolean): CapturePort {
       target, keysReleased, clipboardSequence: () => sequence(),
       clipboardOwnerProcess: () => { const window = owner(); if (!window) return null; const pid = [0]; processId(window, pid); return pid[0] || -1; },
       readText: () => clipboard.readText(),
-      sendCopy: async original => {
+      sendCopy: async (original, mode = 'advanced') => {
         // Recheck synchronously immediately before sending the single copy command.
         const current = target();
         if (!current || current.identity !== original.identity || current.processId !== original.processId || !keysReleased()) return false;
@@ -48,7 +48,7 @@ export function itemCapturePort(enabled: () => boolean): CapturePort {
         let copied = false, releaseFailed = false;
         try {
           uIOhook.keyToggle(UiohookKey.Ctrl, 'down');
-          uIOhook.keyToggle(UiohookKey.Alt, 'down');
+          if (mode === 'advanced') uIOhook.keyToggle(UiohookKey.Alt, 'down');
           await waitFrame();
           // A frame may have elapsed during Alt+Tab or a mouse movement: never copy another target.
           const current = target();
@@ -64,7 +64,7 @@ export function itemCapturePort(enabled: () => boolean): CapturePort {
           copied = false;
         } finally {
           // Release each key independently, including cancellation and native-input failures.
-          for (const key of [UiohookKey.C, UiohookKey.Alt, UiohookKey.Ctrl]) {
+          for (const key of mode === 'advanced' ? [UiohookKey.C, UiohookKey.Alt, UiohookKey.Ctrl] : [UiohookKey.C, UiohookKey.Ctrl]) {
             try { uIOhook.keyToggle(key, 'up'); } catch { releaseFailed = true; }
           }
         }

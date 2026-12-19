@@ -15,6 +15,7 @@ export const propertyFilters: Record<string, readonly [string, string]> = {
   map_tier: ['map_filters', 'map_tier'], map_packsize: ['map_filters', 'map_packsize'], map_iir: ['map_filters', 'map_iir'], map_bonus: ['map_filters', 'map_bonus'], map_revives: ['map_filters', 'map_revives'],
 };
 const labels: Array<[RegExp, string]> = [
+  [/^(DPS|УВС)$/iu, 'dps'], [/^(Physical DPS|Физический УВС)$/iu, 'pdps'], [/^(Elemental DPS|Стихийный УВС)$/iu, 'edps'],
   [/^(Physical Damage|Физический урон)$/iu, 'damage'],
   [/^(Armour|Броня)$/iu, 'ar'], [/^(Evasion Rating|Уклонение|Рейтинг уклонения)$/iu, 'ev'], [/^(Energy Shield|Энергетический щит)$/iu, 'es'],
   [/^(Runic Ward|Рунический покров|Руническая защита)$/iu, 'ward'], [/^(Quality|Качество)$/iu, 'quality'], [/^(Spirit|Дух)$/iu, 'spirit'],
@@ -48,19 +49,20 @@ export function isWeapon(item: ParsedItem): boolean {
 export function weaponDamage(item: Pick<ParsedItem, 'properties'>): WeaponDamage | null {
   const apsProperty = item.properties.find(p => propertyKey(p.label) === 'aps');
   const aps = apsProperty && firstNumber(apsProperty.value);
-  if (!aps || aps <= 0) return null;
+  if (aps === undefined || !Number.isFinite(aps) || aps <= 0) return null;
   let present = false; const values = { physical: 0, elemental: 0, chaos: 0 };
   for (const property of item.properties) {
     const type = /^(Physical Damage|Физический урон)$/iu.test(property.label) ? 'physical'
       : /^(Elemental Damage|Урон от стихий|Стихийный урон|Fire Damage|Cold Damage|Lightning Damage|Урон от огня|Урон от холода|Урон от молнии)$/iu.test(property.label) ? 'elemental'
       : /^(Chaos Damage|Урон хаосом|Урон от хаоса)$/iu.test(property.label) ? 'chaos' : null;
     if (!type) continue;
-    const value = meanDamage(property.value); if (value === undefined) return null;
+    const value = meanDamage(property.value); if (value === undefined || !Number.isFinite(value) || value < 0) return null;
     present = true; values[type] += value;
   }
   if (!present) return null;
   const damage = values.physical + values.elemental + values.chaos;
-  return { aps, damage, dps: damage * aps, pdps: values.physical * aps, edps: values.elemental * aps, chaosDps: values.chaos * aps };
+  const result = { aps, damage, dps: damage * aps, pdps: values.physical * aps, edps: values.elemental * aps, chaosDps: values.chaos * aps };
+  return Object.values(result).every(Number.isFinite) ? result : null;
 }
 export function requirementProperties(value: string): Array<{ key: string; text: string; value: number }> {
   const parts: Array<{ key: string; text: string; value: number }> = [];

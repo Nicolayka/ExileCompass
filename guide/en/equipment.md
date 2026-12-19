@@ -29,4 +29,14 @@ Recently edited filters include modification dates. Base sources and licences ar
 
 ## Screenshots
 
-[![Пересечения правил фильтра / Filter rule overlaps](../../assets/readme/gallery-filter-017.png)](../../assets/readme/gallery-filter-017.png)
+[![Filter rule overlaps](../../assets/readme/en/gallery-filter-018.png)](../../assets/readme/en/gallery-filter-018.png)
+
+Base rules have a dedicated search for items, condition and action text, or line numbers. The match count is shown; Escape clears the query. Searching preserves rule order and filter contents.
+
+The rule composer starts collapsed. Edit a rule or add a new one to expand it and scroll it into view. Russian currency names also match English base conditions.
+
+Loading a filter collapses all rule lists and the composer. Editing scrolls the settings content with space for the sticky tabs.
+
+If advanced copying leaves the clipboard unchanged, capture tries ordinary Ctrl+C once. Currency rules target the exact BaseType without equipment rarity constraints.
+
+Sample and manual rules share appearance controls: text, border and background colors, size, minimap icon, sound, volume, preview and MP3/WAV/OGG upload. Settings round-trip with the rule; custom audio is exported beside the filter. Hidden rules do not emit alert sounds.

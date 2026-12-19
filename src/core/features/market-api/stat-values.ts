@@ -1,10 +1,18 @@
+import {fixedValueStat} from '../price-check/item-sources';
 import { itemTextSegments } from '../price-check/item-text';
+export const stripTradeStatScope = (text:string) => text.replace(/\s*\((?:Local|На предмете|Global|Общее|Jewel|Самоцвет|Charm|Оберег|Flask|Флакон|Gold Piles|Кучи золота)\)\s*$/iu, '');
 const normalized = (text: string) => text.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase();
+/** The trade template uses singular nouns even when the copied roll is plural. */
+export function normalizeStatText(text: string): string {
+  return normalized(stripTradeStatScope(fixedValueStat(text).text))
+    .replace(/(?<=[\d#])\s+(?:ячейку|ячейки|ячеек) для оберегов(?=\s|$)/gu, ' ячейку для оберегов')
+    .replace(/(?<=[\d#])\s+charm slots\b/gu, ' charm slot');
+}
 /** Trade catalogues express many reductions as negative increases. Only invert a
  * leading numeric stat; never negate unrelated numbers in conditional text. */
 export function statTextVariants(text:string):Array<{text:string;inverted:boolean}>{
  const result=[{text,inverted:false}];
- const pairs=[['reduced','increased'],['less','more'],['снижение','увеличение'],['понижение','повышение'],['уменьшение','увеличение']];
+ const pairs=[['reduced','increased'],['less','more'],['снижение','увеличение'],['снижение','повышение'],['понижение','повышение'],['понижение','увеличение'],['уменьшение','увеличение'],['уменьшение','повышение']];
  for(const [from,to] of pairs){const expression=new RegExp('^([+-]?\\d+(?:[.,]\\d+)?%?\\s+)'+from+'(?=\\s)','u');if(expression.test(text))result.push({text:text.replace(expression,'$1'+to),inverted:true});}
  return result;
 }
@@ -22,10 +30,10 @@ export function compileStatTemplate(template: string): RegExp {
 /** Extract actual values only from an exact stat template; tier ranges are not rolled values. */
 export function valuesForStatText(template: string, text: string): number[] | null {
   const display = itemTextSegments(text).map(segment => segment.text).join('');
-  const clean = normalized(display.replace(/(?<=\d)\(\s*[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?\s*\)/g, ''));
+  const clean = normalizeStatText(display.replace(/(?<=\d)\(\s*[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?\s*\)/g, ''));
   for(const variant of statTextVariants(clean)){
     if(variant.inverted&&!/^\+?#%?\s/u.test(template))continue;
-    const match = compileStatTemplate(normalized(template)).exec(variant.text);
+    const match = compileStatTemplate(normalizeStatText(template)).exec(variant.text);
     if(match)return match.slice(1).map((value,index)=>Number(value.replace(',', '.'))*(variant.inverted&&index===0?-1:1));
   }
   return null;

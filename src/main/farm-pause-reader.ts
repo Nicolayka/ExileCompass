@@ -10,7 +10,10 @@ export class FarmPauseReader {
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private retryAfter = 0;
 
-  constructor(private readonly script: string,private readonly mode:'pause'|'trial-map'='pause') {}
+  constructor(private readonly script: string,private readonly mode:'pause'|'trial-map'='pause') {
+    // PowerShell cannot read inside Electron's ASAR archive; native scripts are unpacked.
+    this.script=script.replace(/\.asar([\\/])/iu,'.asar.unpacked$1');
+  }
 
   read(pid: number, bounds: Rect): Promise<boolean | null> {
     if (process.platform !== 'win32' || this.pending || Date.now() < this.retryAfter) return Promise.resolve(null);
@@ -19,10 +22,10 @@ export class FarmPauseReader {
     // Sample the central band of the game, where the pause banner is drawn.
     const region = {
       pid,
-      x: Math.round(bounds.x + bounds.width * (this.mode==='trial-map'?0.24:0.22)),
-      y: Math.round(bounds.y + bounds.height * (this.mode==='trial-map'?0.06:0)),
-      width: Math.min(2400, Math.round(bounds.width * (this.mode==='trial-map'?0.52:0.56))),
-      height: Math.min(1600, Math.round(bounds.height * (this.mode==='trial-map'?0.26:0.65))),
+      x: Math.round(bounds.x + bounds.width * (this.mode==='trial-map'?0.16:0.22)),
+      y: Math.round(bounds.y),
+      width: Math.min(2400, Math.round(bounds.width * (this.mode==='trial-map'?0.68:0.56))),
+      height: Math.min(1600, Math.round(bounds.height * (this.mode==='trial-map'?0.38:0.65))),
     };
     if (region.width < 80 || region.height < 50) return Promise.resolve(null);
     return new Promise(resolve => {

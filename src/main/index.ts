@@ -1,8 +1,12 @@
+import { exileUiRepository } from '../core/features/exile-ui-notice';
+import { validCloneFrames, skillBarCaptureArea } from '../core/features/clone-frames';
+import { CloneFrameReader } from './clone-frame-reader';
 import {campaignContributionLinks} from '../shared/community';
 import {validTemple,templeRooms,type TemplePlan} from '../core/features/temple';
 import {templeDocument,parseTempleDocument,type TempleDocument} from '../core/features/temple-document';
 import {scanChaosOptions} from './chaos-scan';
 import {CampaignRewardOverrides} from './campaign-reward-overrides';
+import {CampaignCatalogStore,writeDocumentCatalog} from './campaign-catalog-store';
 import {CampaignMapLibrary} from './campaign-map-library';
 import {validCampaignMapDocument,documentMosaic,campaignMapDocument} from '../core/features/campaign-map-document';
 import {restoreCampaignMosaic} from './campaign-mosaic-restore';
@@ -10,6 +14,7 @@ import {CampaignSampleLocation} from './campaign-sample-location';
 import {automaticCampaignArea,resolveCampaignArea} from '../core/features/campaign-minimap-area';
 import {optionalTrialCaptureArea,trialCaptureBounds,type TrialCaptureArea} from '../core/features/trial-capture-area';
 import {trialCaptureSession} from './trial-capture-session';
+import {captureThenOpenTrialScanner} from './trial-scan-request';
 import {CampaignSampleStore,readCampaignSampleFile} from './campaign-samples';
 import {decodeMapPreview} from './map-preview-pixels';
 import {visibleMinimap} from '../core/features/minimap-visible';
@@ -39,7 +44,7 @@ import { FavoriteStore } from './favorite-store';
 import { SearchToolsStore } from './search-tools-store';
 import { accountKey, type SearchToolsAction } from '../core/features/price-check/search-tools';
 import { savedSearchSummary, restoreSavedSearch, validFavoritePatch, type FavoritePatch, type FavoriteResult } from '../core/features/price-check/favorites';
-import { GitHubReleaseChecker, RELEASES_PAGE } from '../core/features/updates/github-releases';
+import { GitHubReleaseChecker, RELEASES_PAGE, PROJECT_PAGE } from '../core/features/updates/github-releases';
 import type { PriceSort, PriceOrder } from '../core/features/market-api/query';
 import { validCharacterStats } from '../core/features/price-check/requirements';
 import { createAppTray } from './app-tray';
@@ -61,7 +66,8 @@ import { StashNavigator } from '../core/features/stash/navigation';
 import { stashNative } from './stash-navigation';
 import { parseKeyPair } from '../core/platform/hotkeys/key-pair';
 import { PriceShortcut } from './price-shortcut';
-import { captureHoveredItem, type CaptureError } from '../core/features/price-check/capture';
+import { captureHoveredItem, type CaptureError, type CaptureTarget } from '../core/features/price-check/capture';
+import { validPriceMarker } from '../shared/price-marker';
 import { itemCapturePort } from './item-capture';
 import { OfferBook } from '../core/features/offers/book';
 import { OfferController } from '../core/features/offers/controller';
@@ -108,7 +114,7 @@ import {
 } from '../shared/ipc';
 import { HotkeyRegistry } from './hotkeys';
 import { createOverlay, type Overlay } from './overlay-window';
-import { openSettingsWindow, hideSettingsForStashFrame, isSettingsSender, hideSettingsWindow } from './settings-window';
+import { openSettingsWindow, hideSettingsForStashFrame, isSettingsSender, hideSettingsWindow, configureSettingsWindowState } from './settings-window';
 import { shouldShowChangelog } from '../shared/changelog';
 import { buildSnapshot, findGamePaths } from './snapshot';
 import { ProfileStorage } from './profile-storage';
@@ -128,6 +134,7 @@ let stashNavigator: StashNavigator | null = null;
 let stashNavigationBusy = false;
 const navigator = () => stashNavigator ??= new StashNavigator(stashNative().port);
 const profile = new ProfileStorage(app.getPath('userData'));
+configureSettingsWindowState(()=>profile.directory);
 const settingsStore = new SettingsStore(() => profile.directory);
 const favoriteStore = new FavoriteStore(() => profile.file('saved-searches.json'));
 const recentFilterStore=new RecentFiltersStore(()=>profile.file('recent-filters.json'));
@@ -170,7 +177,7 @@ function observeLeague(raw: string): void {
   const league = leagueFromLog(line.message, entries); if (league) detectedLeague = league;
 }
 let priceSearchId = 0;
-let priceSearch: { id: string; text: string; cursor: { x: number; y: number }; rows: ItemStatRow[]; filters: SelectedStat[]; busy: boolean; version: number; panel: Rect | null; page?: number; sort?: PriceSort; order?: PriceOrder; queryKey?: string; resultQuery?: PriceSearchResult; whispers?: Map<string, string>; sent?: Set<string>; baseType?: string; league?: string; status?: 'any' | 'online' | 'onlineleague'; actualLeague?: string; actualStatus?: 'any' | 'online' | 'onlineleague'; actualBaseType?: string; favoriteName?: string; marketItem?: ParsedItem; marketBody?: SearchBody; marketOptions?: Pick<MarketSearchDraft, 'price' | 'rarity' | 'category' | 'match' | 'minMatches'> } | null = null;
+let priceSearch: { id: string; text: string; cursor: { x: number; y: number }; sourceMarker?: PriceCheckView['sourceMarker']; rows: ItemStatRow[]; filters: SelectedStat[]; busy: boolean; version: number; panel: Rect | null; page?: number; sort?: PriceSort; order?: PriceOrder; queryKey?: string; resultQuery?: PriceSearchResult; whispers?: Map<string, string>; sent?: Set<string>; baseType?: string; league?: string; status?: 'any' | 'online' | 'onlineleague'; actualLeague?: string; actualStatus?: 'any' | 'online' | 'onlineleague'; actualBaseType?: string; favoriteName?: string; marketItem?: ParsedItem; marketBody?: SearchBody; marketOptions?: Pick<MarketSearchDraft, 'price' | 'rarity' | 'category' | 'match' | 'minMatches'> } | null = null;
 const diag = new Diagnostics(() => profile.directory);
 
 function initializeProfile(): void {
@@ -365,6 +372,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  cloneFrameReader.stop();
   trialMapReader.stop();
   farmPauseReader.stop();
   farm?.finish(Date.now());
@@ -436,6 +444,8 @@ function scanCampaignRewardHistory(): void {
 }
 let farm: FarmJournal | undefined;
 let farmEnabled = false;
+const cloneFrameReader = new CloneFrameReader(path.join(app.getAppPath(), 'assets', 'clone-frames.ps1'));
+let cloneFrameReading = false, cloneFrameLastRead = 0;
 const farmPauseReader = new FarmPauseReader(path.join(app.getAppPath(), 'assets', 'farm-pause-reader.ps1'));
 const trialMapReader = new FarmPauseReader(path.join(app.getAppPath(), 'assets', 'farm-pause-reader.ps1'),'trial-map');
 const trialAutoOpen = new SekhemaAutoOpen();
@@ -447,9 +457,14 @@ function sendTrialMapVisibility(value:boolean|null):void {
   if(visible!==trialVisible){trialVisible=visible;overlay?.send(IpcChannel.trialMapVisibility,visible);}
 }
 let lastTrialMapProbeAt = 0, trialMapProbePending = false;
+let lastTrialMapDiagnosticAt = 0;
+function trialEntryInstance():string|undefined {
+  const area=areaProgress.area;
+  return area&&campaignInstance?.pid===area.pid&&campaignInstance.areaId===area.id?campaignInstance.key:undefined;
+}
 function pollTrialAutoOpen():void {
   const settings=settingsStore.load(),area=areaProgress.area;
-  const waiting=trialAutoOpen.update(Boolean(settings.gameFiles.readLog&&settings.endgame.trialAutoOpen),area?.id,area?.pid);
+  const waiting=trialAutoOpen.update(Boolean(settings.gameFiles.readLog&&settings.endgame.trialAutoOpen),area?.id,area?.pid,trialEntryInstance());
   const watching=trialMapWatch&&settings.gameFiles.readLog&&isSekhemaArea(area?.id);
   if(!waiting&&!watching){sendTrialMapVisibility(false);trialMapReader.stop();return;}
   if(frameEditor||trialCapturePending){sendTrialMapVisibility(false);return;}
@@ -460,13 +475,17 @@ function pollTrialAutoOpen():void {
   lastTrialMapProbeAt=Date.now();trialMapProbePending=true;
   void trialMapReader.read(game.processId!,game.bounds).then(visible=>{
     const current=settingsStore.load(),window=createGameWindowReader()();
-    trialAutoOpen.update(Boolean(current.gameFiles.readLog&&current.endgame.trialAutoOpen),areaProgress.area?.id,areaProgress.area?.pid);
+    trialAutoOpen.update(Boolean(current.gameFiles.readLog&&current.endgame.trialAutoOpen),areaProgress.area?.id,areaProgress.area?.pid,trialEntryInstance());
     if(epoch!==trialAutoOpen.epoch){sendTrialMapVisibility(false);return;}
     if(!window.foreground||window.processId!==game.processId||frameEditor||trialCapturePending||JSON.stringify(window.bounds)!==JSON.stringify(game.bounds)){trialAutoOpen.sample(null,Date.now());sendTrialMapVisibility(false);return;}
+    if(waiting&&visible!==true&&Date.now()-lastTrialMapDiagnosticAt>=30000){
+      lastTrialMapDiagnosticAt=Date.now();
+      diag.log('info','trial-auto-open',visible===null?'OCR карты Сехем недоступен или снимок не получен':'Ждём заголовок карты Сехем в верхней центральной области окна');
+    }
     if(trialMapWatch)sendTrialMapVisibility(visible);
     if(trialAutoOpen.sample(visible,Date.now())){
-      if(!trialMapWatch){overlay?.send(IpcChannel.trialPlan,current.endgame.trialRooms);overlay?.setVisible(true);}
-      if(!trialMapWatch)trialMapReader.stop();
+      overlay?.send(IpcChannel.trialPlan,{rooms:current.endgame.trialRooms,automatic:true,instance:trialEntryInstance()});
+      overlay?.setVisible(true);diag.log('info','trial-auto-open','Планировщик открыт после подтверждённого появления карты Сехем');
     }
   }).catch(()=>{trialAutoOpen.sample(null,Date.now());sendTrialMapVisibility(false);}).finally(()=>{trialMapProbePending=false;});
 }
@@ -725,7 +744,7 @@ function syncGameWindow(): void {
   priceShortcut.syncFocus(state.foreground);
   syncMarketHotkey(state.foreground);
   syncAtlasHotkey(state.foreground);
-  if (!state.foreground) priceShortcut.reset();
+  if (!state.foreground) { priceShortcut.reset(); cloneFrameReader.stop(); }
   if (!state.detected && farm?.finish(Date.now())) sendFarm();
   if (state.foreground && guideAwaitingFocus) showAreaGuide();
   overlay?.followGameWindow(state.bounds, state.minimized);
@@ -866,7 +885,7 @@ function toView(outcome: PriceCheckOutcome): PriceCheckView {
 }
 
 /** Price only the immutable text returned by the current capture, never reread an old clipboard. */
-async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint(), existing?: NonNullable<typeof priceSearch>, publish = true): Promise<PriceCheckView> {
+async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint(), existing?: NonNullable<typeof priceSearch>, publish = true, capture?: CaptureTarget): Promise<PriceCheckView> {
   const settings = settingsStore.load();
   if (!existing?.marketItem && !settings.priceCheck.enabled) return { state: 'disabled', ranAt: Date.now() };
   if(!existing && validItemText(text))rememberCaptured(text);
@@ -874,6 +893,11 @@ async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint
   const locale = parsed.locale;
   const context: NonNullable<typeof priceSearch> = existing ?? { id: String(++priceSearchId), text, cursor, rows: matchItemStats(parsed, statCatalogs.get(locale)), filters: [], busy: false, version: 0, panel: null };
   if (!existing) priceSearch = context;
+  if (capture) {
+    const overlayBounds = overlay?.window.getContentBounds();
+    const gameBounds = screen.screenToDipRect(null, capture.bounds);
+    if (overlayBounds) context.sourceMarker = { x: cursor.x - overlayBounds.x, y: cursor.y - overlayBounds.y, windowWidth: gameBounds.width, windowHeight: gameBounds.height, processId: capture.processId };
+  }
   const league = context.league ?? (settings.leagueMode === 'auto' && detectedLeague ? detectedLeague : settings.league);
   const status = context.status ?? settings.priceCheck.status;
   context.actualLeague = league; context.actualStatus = status;
@@ -946,6 +970,7 @@ async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint
   // Панель появляется там, где в момент вызова стоял курсор, — то есть у предмета, а не в углу экрана.
   const bounds = overlay?.window.getContentBounds() ?? { x: 0, y: 0, width: 0, height: 0 };
   view.at = { x: cursor.x - bounds.x, y: cursor.y - bounds.y };
+  view.sourceMarker = context.sourceMarker;
 
   view.area = { x: 0, y: 0, width: bounds.width, height: bounds.height };
 
@@ -992,6 +1017,10 @@ function settingsView(): SettingsView {
     farm: { ...settings.farm },
     endgame: settings.endgame,
     pricePlacement: settings.priceCheck.placement,
+    priceMarkerAppearance: { ...settings.priceCheck.marker },
+    cloneFrames: structuredClone(settings.cloneFrames),
+    priceShowSourceValues: settings.priceCheck.showSourceValues,
+    priceHighlightSelectedStats: settings.priceCheck.highlightSelectedStats,
     panels: { ...settings.panels },
   };
 }
@@ -1025,7 +1054,7 @@ async function priceCheckHovered(): Promise<PriceCheckView> {
   try {
     const result = await captureHoveredItem(itemCapturePort(() => settingsStore.load().priceCheck.enabled));
     if (result.kind === 'ok') {
-      return await priceCheckText(result.text, screen.screenToDipPoint(result.target.cursor));
+      return await priceCheckText(result.text, screen.screenToDipPoint(result.target.cursor), undefined, true, result.target);
     }
     const view = captureFailure(result.code);
     // Do not surface a popup over another application after Alt+Tab.
@@ -1288,6 +1317,10 @@ function registerIpc(): void {
     if (shouldShowChangelog(version, settingsStore.load().lastSeenChangelog)) {
       settingsStore.update(settings => { settings.lastSeenChangelog = version; });
     }
+  });
+  ipcMain.handle(IpcChannel.projectOpen, async event => {
+    if (!isSettingsSender(event.sender)) throw new Error('Settings only');
+    await shell.openExternal(PROJECT_PAGE);
   });
   ipcMain.handle(IpcChannel.updatesOpen, async event => {
     if (!updateSender(event.sender) || releaseChecker.snapshot().status !== 'available') throw new Error('No update available');
@@ -1608,6 +1641,35 @@ function registerIpc(): void {
     hideSettingsWindow();
     overlay?.setVisible(true);
   });
+  ipcMain.handle(IpcChannel.trialScanCapture, async event => {
+    if(event.sender!==overlay?.window.webContents||frameEditor||trialCapturePending||relicCapturePending)return false;
+    const generation=toolCaptureGeneration;
+    const authorized=()=>generation===toolCaptureGeneration&&event.sender===overlay?.window.webContents;
+    const settings=settingsStore.load().endgame;
+    let area=settings.trialCaptureArea?{...settings.trialCaptureArea}:undefined;
+    trialCapturePending=true;
+    try{
+      return await captureThenOpenTrialScanner({authorized,capture:async()=>{
+        const image=await trialCaptureSession({
+          hideSettings:hideSettingsForStashFrame,
+          showOverlay:visible=>{overlay?.setInputFocus(false);overlay?.setVisible(visible);},
+          progress:state=>overlay?.send(IpcChannel.captureProgress,state),authorized,
+          capture:async()=>{
+            const game=createGameWindowReader()();
+            if(!game.foreground||!game.bounds||!game.processId)throw Error('Game must be foreground');
+            if(area&&Math.abs(game.bounds.width/game.bounds.height/area.aspect-1)>.02)area=undefined;
+            const root=app.getAppPath().replace(/\.asar$/i,'.asar.unpacked');
+            return captureTrialScreen(path.join(root,'assets','trial-screen.ps1'),game.processId,trialCaptureBounds(game.bounds,area));
+          },
+        });
+        return image?{image,area,calibration:area?settings.trialCalibration:undefined}:null;
+      },openScanner:capture=>{
+        showSettings();const window=openSettingsWindow();
+        const send=()=>{if(authorized()&&!window.isDestroyed())window.webContents.send(IpcChannel.trialScanImage,capture);};
+        if(window.webContents.isLoading())window.webContents.once('did-finish-load',send);else send();
+      }});
+    }finally{trialCapturePending=false;}
+  });
   ipcMain.handle(IpcChannel.trialMapWatch,(event,enabled)=>{
     if(event.sender!==overlay?.window.webContents||typeof enabled!=='boolean')return;
     trialMapWatch=enabled;sendTrialMapVisibility(false);pollTrialAutoOpen();
@@ -1618,13 +1680,38 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.campaignSampleReplay,async(event,sampleId:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');const sample=campaignSamples.readSample(sampleId);const root=app.getAppPath().replace(/\.asar$/i,'.asar.unpacked');const image=await savedCampaignPreview(path.join(root,'assets','campaign-sample-preview.ps1'),sample.file);return{image,sample};});
   const campaignMapLibrary=new CampaignMapLibrary(()=>profile.file('campaign-layouts'));
   const isCampaignReader=(sender:unknown)=>isSettingsSender(sender)||sender===overlay?.window.webContents;
+  const campaignCatalogStore = new CampaignCatalogStore(() => profile.file('campaign-catalog'));
+  ipcMain.handle(IpcChannel.cloneFramesRead, async event => {
+    if (event.sender !== overlay?.window.webContents) throw Error('Overlay only');
+    const settings = settingsStore.load(), state = currentGameWindow(settings), bounds = state.detected ?? state.bounds;
+    if (!state.foreground || state.minimized || !bounds || !state.processId || !overlay?.window.isVisible() || trialCapturePending || relicCapturePending || !settings.cloneFrames.some(f => f.enabled)) { cloneFrameReader.stop(); return []; }
+    if (cloneFrameReading || Date.now() - cloneFrameLastRead < 80) return [];
+    cloneFrameReading = true; cloneFrameLastRead = Date.now();
+    try {
+      const images = await cloneFrameReader.read(state.processId, bounds, settings.cloneFrames);
+      const current = currentGameWindow(settingsStore.load()), currentBounds = current.detected ?? current.bounds;
+      if (!current.foreground || current.processId !== state.processId || JSON.stringify(currentBounds) !== JSON.stringify(bounds)) return [];
+      return images;
+    } finally { cloneFrameReading = false; }
+  });
+  ipcMain.handle(IpcChannel.campaignCatalogSourceOpen, async event => { if (!isSettingsSender(event.sender)) throw Error('Settings only'); await shell.openExternal(exileUiRepository); });
+  ipcMain.handle(IpcChannel.campaignCatalog, event => { if (!isCampaignReader(event.sender)) throw Error('Overlay/settings only'); return campaignCatalogStore.catalog(); });
+  ipcMain.handle(IpcChannel.campaignCatalogRead, (event, areaId: string, key: string) => { if (!isCampaignReader(event.sender) || typeof areaId !== 'string' || typeof key !== 'string') throw Error('Invalid catalogue request'); return campaignCatalogStore.read(areaId, key); });
+  ipcMain.handle(IpcChannel.campaignCatalogInstall, async (event, local: boolean) => {
+    if (!isSettingsSender(event.sender) || typeof local !== 'boolean') throw Error('Settings only');
+    let folder: string | undefined;
+    if (local) { const result = await dialog.showOpenDialog({title: activeLang() === 'ru' ? 'Папка каталога карт с manifest.json' : 'Map catalogue folder containing manifest.json', properties: ['openDirectory']}); if (result.canceled || !result.filePaths[0]) return null; folder = result.filePaths[0]; }
+    const result = await campaignCatalogStore.install(folder);
+    for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send(IpcChannel.campaignCatalogUpdated, null);
+    return result;
+  });
   ipcMain.handle(IpcChannel.campaignMapList,event=>{if(!isCampaignReader(event.sender))throw Error('Overlay/settings only');return[...campaignSamples.savedMaps(),...campaignMapLibrary.list().map(entry=>({...entry,id:'layout:'+entry.id,kind:'layout' as const}))];});
   ipcMain.handle(IpcChannel.campaignMapRead,(event,id:string)=>{if(!isCampaignReader(event.sender)||typeof id!=='string')throw Error('Invalid map');if(id.startsWith('sample:'))return campaignSamples.loadMosaic(id.slice(7));if(id.startsWith('layout:'))return documentMosaic(campaignMapLibrary.read(id.slice(7)),id.slice(7));throw Error('Invalid map');});
   ipcMain.handle(IpcChannel.campaignLayoutSave,(event,document:import('../core/features/campaign-map-document').CampaignMapDocument,id?:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');return campaignMapLibrary.save(document,id);});
   ipcMain.handle(IpcChannel.campaignLayoutList,event=>{if(!isSettingsSender(event.sender))throw Error('Settings only');return campaignMapLibrary.list();});
   ipcMain.handle(IpcChannel.campaignLayoutRead,(event,id:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');return campaignMapLibrary.read(id);});
   ipcMain.handle(IpcChannel.campaignLayoutShow,(event,id:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');const mosaic=documentMosaic(campaignMapLibrary.read(id),id);hideSettingsWindow();overlay?.setInputFocus(false);overlay?.setVisible(true);overlay?.send(IpcChannel.campaignMosaicChanged,mosaic);});
-  ipcMain.handle(IpcChannel.campaignLayoutExport,async(event,document:import('../core/features/campaign-map-document').CampaignMapDocument)=>{if(!isSettingsSender(event.sender)||!validCampaignMapDocument(document))throw Error('Invalid map document');const body=JSON.stringify(campaignMapDocument(documentMosaic(document,'export')),null,2);if(Buffer.byteLength(body)>8000000)throw Error('Map too large');const chosen=await dialog.showOpenDialog({title:activeLang()==='ru'?'Куда сохранить схему карты':'Choose map export folder',properties:['openDirectory']});if(chosen.canceled||!chosen.filePaths[0])return null;const file=path.join(chosen.filePaths[0],`ExileCompass-${document.areaId}-${Date.now()}-${randomUUID().slice(0,8)}.json`);fs.writeFileSync(file,body,{flag:'wx'});return file;});
+  ipcMain.handle(IpcChannel.campaignLayoutExport,async(event,document:import('../core/features/campaign-map-document').CampaignMapDocument,asCatalog=false)=>{if(!isSettingsSender(event.sender)||typeof asCatalog!=='boolean'||!validCampaignMapDocument(document))throw Error('Invalid map document');const body=JSON.stringify(campaignMapDocument(documentMosaic(document,'export')),null,2);if(Buffer.byteLength(body)>8000000)throw Error('Map too large');const chosen=await dialog.showOpenDialog({title:activeLang()==='ru'?'Куда сохранить схему карты':'Choose map export folder',properties:['openDirectory']});if(chosen.canceled||!chosen.filePaths[0])return null;if(asCatalog){const folder=path.join(chosen.filePaths[0],`ExileCompass-Catalog-${Date.now()}-${randomUUID().slice(0,8)}`);writeDocumentCatalog(document,folder);return folder;}const file=path.join(chosen.filePaths[0],`ExileCompass-${document.areaId}-${Date.now()}-${randomUUID().slice(0,8)}.json`);fs.writeFileSync(file,body,{flag:'wx'});return file;});
   ipcMain.handle(IpcChannel.campaignOffsetsGet,(event,id:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');return campaignSamples.offsets(id);});
   ipcMain.handle(IpcChannel.campaignOffsetsSave,(event,id:string,offsets:import('../core/features/campaign-map-document').FragmentOffsets)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');return campaignSamples.saveOffsets(id,offsets);});
   ipcMain.handle(IpcChannel.campaignMarkersGet,(event,sampleId:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');return campaignSamples.markers(sampleId);});
@@ -1705,8 +1792,8 @@ function registerIpc(): void {
     hideSettingsWindow();const result=await captureCampaign({sender:armed.sender},armed.request,true);
     if(isSettingsSender(armed.sender))armed.sender.send(IpcChannel.campaignSampleResult,result);
   };
-  ipcMain.handle(IpcChannel.trialScreen, async (event,rawArea?:unknown,kind?:unknown) => {
-    if(kind!==undefined&&kind!=='temple')return null;
+  const captureToolScreen = async (event: Electron.IpcMainInvokeEvent,rawArea?:unknown,kind?:unknown,withArea=false) => {
+    if(kind!==undefined&&kind!=='temple'&&kind!=='relic-altar'&&kind!=='clone-frames')return null;
     const allowed=()=>isSettingsSender(event.sender)||(kind==='temple'&&event.sender===overlay?.window.webContents);
     let area:TrialCaptureArea|undefined;
     try{area=optionalTrialCaptureArea(rawArea);}catch{return null;}
@@ -1715,20 +1802,24 @@ function registerIpc(): void {
     trialCapturePending = true;
     const generation=toolCaptureGeneration;
     try {
-      return await trialCaptureSession({
+      const image = await trialCaptureSession({
         hideSettings:hideSettingsForStashFrame,
         showOverlay:visible=>{overlay?.setInputFocus(false);overlay?.setVisible(visible);},
-        progress:state=>overlay?.send(IpcChannel.captureProgress,kind==='temple'?{...state,kind:'temple'}:state),
+        progress:state=>{const progress=kind==='temple'||kind==='relic-altar'||kind==='clone-frames'?{...state,kind}:state;overlay?.send(IpcChannel.captureProgress,progress);if(kind==='clone-frames'&&allowed())event.sender.send(IpcChannel.captureProgress,progress);},
         authorized:()=>generation===toolCaptureGeneration&&allowed(),
         capture:async()=>{
           const game=createGameWindowReader()();
           if(!game.foreground||!game.bounds||!game.processId)throw Error('Game must be foreground');
+          if(kind==='clone-frames')area=skillBarCaptureArea(game.bounds);
           const root=app.getAppPath().replace(/\.asar$/i,'.asar.unpacked');
-          return captureTrialScreen(path.join(root,'assets','trial-screen.ps1'),game.processId,trialCaptureBounds(game.bounds,area));
+          return captureTrialScreen(path.join(root,'assets','trial-screen.ps1'),game.processId,trialCaptureBounds(game.bounds,area),kind==='clone-frames');
         },
       });
+      return withArea ? image && area ? { image, area } : null : image;
     } finally { trialCapturePending=false; }
-  });
+  };
+  ipcMain.handle(IpcChannel.trialScreen,(event,area,kind)=>captureToolScreen(event,area,kind));
+  ipcMain.handle(IpcChannel.cloneFrameCapture,event=>captureToolScreen(event,undefined,'clone-frames',true));
   ipcMain.handle(IpcChannel.settingsGet, () => settingsView());
   const rewardOverrides=new CampaignRewardOverrides(()=>profile.file('campaign-rewards.json'));
   const campaignRewardsView=()=>{
@@ -1765,6 +1856,10 @@ function registerIpc(): void {
     if (patch.farm !== undefined && !validFarmSettings(patch.farm)) throw new Error('Invalid farm settings');
     if (patch.areaGuide !== undefined && !validAreaGuide(patch.areaGuide)) throw new Error('Invalid area guide settings');
     if (patch.pricePlacement !== undefined && !['center', 'cursor'].includes(patch.pricePlacement)) throw new Error('Invalid price placement');
+    if (patch.priceHighlightSelectedStats !== undefined && typeof patch.priceHighlightSelectedStats !== 'boolean') throw new Error('Invalid selected stats highlighting');
+    if (patch.cloneFrames !== undefined && !validCloneFrames(patch.cloneFrames)) throw Error('Invalid clone frames');
+    if (patch.priceShowSourceValues !== undefined && typeof patch.priceShowSourceValues !== 'boolean') throw new Error('Invalid source values visibility');
+    if (patch.priceMarkerAppearance !== undefined && !validPriceMarker(patch.priceMarkerAppearance)) throw new Error('Invalid price marker appearance');
     const pricePair = parseKeyPair(patch.priceCheckHotkey ?? previous.overlayHotkeys.priceCheck);
     const settingsHotkey = normalizeAccelerator(patch.openSettingsHotkey ?? previous.overlayHotkeys.openSettings);
     const marketHotkey = normalizeAccelerator(patch.openMarketHotkey ?? previous.overlayHotkeys.openMarket);
@@ -1842,6 +1937,10 @@ function registerIpc(): void {
       if (patch.farm !== undefined) current.farm = { ...patch.farm };
       if (patch.areaGuide !== undefined) current.areaGuide = { ...patch.areaGuide };
       if (patch.pricePlacement !== undefined) current.priceCheck.placement = patch.pricePlacement;
+      if (patch.priceMarkerAppearance !== undefined) current.priceCheck.marker = { ...patch.priceMarkerAppearance };
+      if (patch.cloneFrames !== undefined) { current.cloneFrames = structuredClone(patch.cloneFrames); cloneFrameReader.stop(); }
+      if (patch.priceShowSourceValues !== undefined) current.priceCheck.showSourceValues = patch.priceShowSourceValues;
+      if (patch.priceHighlightSelectedStats !== undefined) current.priceCheck.highlightSelectedStats = patch.priceHighlightSelectedStats;
       if (patch.gameFiles) current.gameFiles = { ...patch.gameFiles };
       if ('manualInstallDir' in patch) current.manual.installDir = patch.manualInstallDir ?? null;
       if ('gameWindow' in patch) current.gameWindow = patch.gameWindow ?? null;

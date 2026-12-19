@@ -4,11 +4,12 @@ import {adjustStashFrame} from '../core/features/stash/frame-editor';
 import type {Rect} from '../shared/types';
 import MechanicHelp from './MechanicHelp.vue';
 import {editTrialLink,nearestTrialRoom,trialLink,type TrialLink} from '../core/features/trial-links';
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { calibrateFloor, floorPlan, scanTrialFloor, scanTrialFloorAuto, type FloorCalibration, type ScanPoint } from '../core/features/trial-scan';
 import type { TrialRoom } from '../core/features/endgame';
+import type { TrialScanImage } from '../shared/ipc';
 
-const props = defineProps<{ t: (key: string, vars?: Record<string, string | number>) => string; hasPlan: boolean }>();
+const props = defineProps<{ t: (key: string, vars?: Record<string, string | number>) => string; hasPlan: boolean; initialCapture?:TrialScanImage }>();
 const emit = defineEmits<{ apply: [rooms: TrialRoom[]] }>();
 const calibration = defineModel<FloorCalibration | undefined>('calibration');
 const captureArea=defineModel<TrialCaptureArea|undefined>('captureArea');
@@ -41,7 +42,8 @@ const connections = computed(() => nodes.value.flatMap(room => room.parents.flat
   return parent ? [{ room, parent }] : [];
 })));
 let active = true;
-onBeforeUnmount(() => { active = false; stopAreaDrag(); stopLinkDrag(); });
+let imageVersion=0;
+onBeforeUnmount(() => { active = false; imageVersion++; stopAreaDrag(); stopLinkDrag(); });
 function clearLinkEditor(){stopLinkDrag();firstRoom.value=undefined;selectedLink.value=undefined;linkHistory.value=[];editingLinks.value=false;}
 function toggleLinkEditor(){stopLinkDrag();editingLinks.value=!editingLinks.value;firstRoom.value=undefined;selectedLink.value=undefined;}
 function changeLink(link:TrialLink,action:'add'|'remove'|'toggle',previous?:TrialLink){
@@ -98,35 +100,42 @@ function beginCalibration() {
 async function capture(forceFull=false,confirmedArea?:TrialCaptureArea) {
   if (pending.value || !api.captureTrialScreen) return;
   pending.value = true;
+  const request=++imageVersion;
   status.value = 'endgame.scan.wait';
   const requestedArea=forceFull?undefined:confirmedArea??captureArea.value;
   try {
     const source = await api.captureTrialScreen(requestedArea?{...requestedArea}:undefined);
-    if (!active) return;
+    if (!active||request!==imageVersion) return;
     if (source==='') {status.value='endgame.scan.progress.cancelled';return;}
     if (!source) throw new Error('No image');
-    const bitmap = new Image();
-    bitmap.src = source;
-    await bitmap.decode();
-    if (!active) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.naturalWidth;
-    canvas.height = bitmap.naturalHeight;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas unavailable');
-    context.drawImage(bitmap, 0, 0);
-    pixels.value = context.getImageData(0, 0, canvas.width, canvas.height);
-    image.value = source;
-    calibrating.value = false;
-    points.value = [];
-    draftArea.value=null;
-    selectingArea.value=!requestedArea;
-    if(selectingArea.value){status.value='endgame.scan.selectArea';return;}
-    detect();
+    await loadImage(source,requestedArea,request);
   } catch {
-    if (active) status.value = 'endgame.scan.captureError';
-  } finally { pending.value = false; }
+    if (active&&request===imageVersion) status.value = 'endgame.scan.captureError';
+  } finally { if(request===imageVersion)pending.value = false; }
 }
+
+async function loadImage(source:string,area:TrialCaptureArea|undefined,request:number){
+  const bitmap=new Image();bitmap.src=source;await bitmap.decode();
+  if(!active||request!==imageVersion)return;
+  if(!bitmap.naturalWidth||!bitmap.naturalHeight||bitmap.naturalWidth*bitmap.naturalHeight>8_000_000)throw Error('Invalid image');
+  const canvas=document.createElement('canvas');canvas.width=bitmap.naturalWidth;canvas.height=bitmap.naturalHeight;
+  const context=canvas.getContext('2d');if(!context)throw Error('Canvas unavailable');
+  context.drawImage(bitmap,0,0);pixels.value=context.getImageData(0,0,canvas.width,canvas.height);image.value=source;
+  clearLinkEditor();calibrating.value=false;points.value=[];draftArea.value=null;selectingArea.value=!area;
+  if(selectingArea.value){status.value='endgame.scan.selectArea';return;}
+  detect(calibration.value);
+}
+
+watch(()=>props.initialCapture,async value=>{
+  if(!value)return;
+  const request=++imageVersion;pending.value=true;
+  captureArea.value=value.area?{...value.area}:undefined;
+  calibration.value=value.calibration?JSON.parse(JSON.stringify(value.calibration)):undefined;
+  direction.value=value.calibration?.direction??'right';
+  try{await loadImage(value.image,value.area,request);}
+  catch{if(active&&request===imageVersion)status.value='endgame.scan.captureError';}
+  finally{if(request===imageVersion)pending.value=false;}
+},{immediate:true});
 
 async function collect(event: MouseEvent) {
   if ((!calibrating.value&&!selectingArea.value) || !screen.value || !pixels.value || pending.value || draftArea.value) return;

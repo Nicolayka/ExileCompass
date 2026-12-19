@@ -203,7 +203,7 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
       <nav class="offer-tabs" :aria-label="t('offers.title')">
         <button v-for="item in tabItems" :key="item.id" class="trade-icon offer-tab" type="button" :data-trade-tab="item.id"
           :aria-pressed="tab === item.id" :title="t(item.label)" :aria-label="t(item.label)"
-          @click="tab = item.id"><span aria-hidden="true">{{ item.icon }}</span><span>{{ t(item.label) }}</span><span>{{ item.count }}</span></button>
+          @click="tab = item.id"><span aria-hidden="true">{{ item.icon }}</span><span class="trade-count">{{ item.count }}</span></button>
       </nav>
       <span v-if="trade.logStatus !== 'reading'" class="trade-indicator warn" :title="t('offers.log.' + trade.logStatus)" :aria-label="t('offers.log.' + trade.logStatus)">⚠</span>
       <span v-if="trade.doNotDisturb" class="trade-indicator" :title="t('offers.dnd')" :aria-label="t('offers.dnd')">⊘</span>
@@ -212,9 +212,9 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
       <button type="button" class="close" :title="t('offers.hideQueue')" :aria-label="t('offers.hideQueue')" @click.stop="close">×</button>
     </header>
     <details v-if="tab === 'incoming' && trade.active.length" class="stash-navigation-controls">
-      <summary :title="t('offers.stashControls')" :aria-label="t('offers.stashControls')"><span aria-hidden="true">📦</span> {{ t('offers.button.stash') }}<span v-if="stashOpen" class="stash-ready"> · {{ t('offers.stashArmed', { seconds: Math.max(0, Math.ceil((armedUntil - now) / 1000)) }) }}</span></summary>
+      <summary :title="t('offers.stashControls')" :aria-label="t('offers.stashControls')"><span aria-hidden="true">📦</span><span v-if="stashOpen" class="stash-ready"> · {{ t('offers.stashArmed', { seconds: Math.max(0, Math.ceil((armedUntil - now) / 1000)) }) }}</span></summary>
       <label v-if="folderNames.length">{{ t('offers.currentFolder') }}<select v-model="openedFolder" @change="disarm"><option value="">{{ t('offers.otherFolder') }}</option><option v-for="name in folderNames" :key="name" :value="name">{{ name }}</option></select></label>
-      <button :disabled="busy !== null" :class="{ active: stashOpen }" @click="confirmStash">{{ t(stashOpen ? 'offers.stashDisarm' : 'offers.stashArm') }}</button>
+      <button class="trade-icon" :disabled="busy !== null" :class="{ active: stashOpen }" :title="t(stashOpen ? 'offers.stashDisarm' : 'offers.stashArm')" :aria-label="t(stashOpen ? 'offers.stashDisarm' : 'offers.stashArm')" @click="confirmStash"><span aria-hidden="true">{{ stashOpen ? '🔒' : '📂' }}</span></button>
       <p class="status">{{ t('offers.stashNavigationHint') }}</p>
     </details>
     <div v-if="tab !== 'history'" class="offer-list offer-message-area" :aria-label="t(tab === 'outgoing' ? 'offers.outgoingTab' : 'offers.incomingTab')">
@@ -225,8 +225,8 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
           <strong><OfferItemName :item="entry.offer.item" :player="entry.offer.buyer" :tooltip="itemPreviews?.[entry.id]" :viewport="viewport" :language="language" /> · <span class="offer-price"><span v-if="entry.offer.priceUnspecified" class="muted">{{t('offers.priceUnspecified')}}</span><template v-else>{{ priceFormat.format(entry.offer.amount) }} <CurrencyIcon :currency="entry.offer.currency" :language="language" /></template></span></strong>
           <span class="muted offer-time" :title="sentDateTime.format(entry.at)">{{ timeLabel(entry.at) }} <template v-if="entry.offer.repeats > 1">· ×{{ entry.offer.repeats }}</template></span>
           <div class="offer-actions">
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click.stop="playerAction(entry.id, 'ignore')"><span aria-hidden="true">🚫</span> {{ t('offers.button.ignore') }}</button>
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.removeRequest')" :aria-label="t('offers.removeRequest')" @click.stop="removeRequest(entry.id)"><span aria-hidden="true">🗑️</span> {{ t('offers.button.dismiss') }}</button>
+            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click.stop="playerAction(entry.id, 'ignore')"><span aria-hidden="true">🚫</span></button>
+            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.removeRequest')" :aria-label="t('offers.removeRequest')" @click.stop="removeRequest(entry.id)"><span aria-hidden="true">🗑️</span></button>
           </div>
         </div>
         <p class="status">{{ t('offers.location', { tab: entry.offer.section, column: entry.offer.column, row: entry.offer.row }) }}</p>
@@ -236,18 +236,18 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
           <div class="offer-toolbar" @click.stop>
             <ReplyLanguagePicker :value="entry.offer.replyLanguage" :detected="entry.offer.detectedReplyLanguage" :disabled="busy!==null" :t="t" @change="changeReplyLanguage(entry.offer,$event)"/>
             <div class="offer-actions">
-              <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(entry.id)"><span aria-hidden="true">📍</span> {{ t('offers.button.locate') }}</button>
-              <button class="trade-icon" :title="t('sales.confirm')" :aria-label="t('sales.confirm')" @click="recordSale(entry.id)"><span aria-hidden="true">🧾</span> {{ t('offers.button.sale') }}</button>
+              <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(entry.id)"><span aria-hidden="true">📍</span></button>
+              <button class="trade-icon" :title="t('sales.confirm')" :aria-label="t('sales.confirm')" @click="recordSale(entry.id)"><span aria-hidden="true">🧾</span></button>
               <button v-for="(icon, action) in actionIcons" :key="action" class="trade-icon" type="button" :disabled="busy !== null"
-                :title="t('offers.action.' + action)" :aria-label="t('offers.action.' + action)" @click="act(entry.id, action)"><span aria-hidden="true">{{ icon }}</span> {{ t('offers.button.' + action) }}</button>
+                :title="t('offers.action.' + action)" :aria-label="t('offers.action.' + action)" @click="act(entry.id, action)"><span aria-hidden="true">{{ icon }}</span></button>
             </div>
           </div>
           <details class="offer-highlight-controls" @click.stop>
-            <summary :title="t('offers.highlightButton')" :aria-label="t('offers.highlightButton')"><span aria-hidden="true">🔎</span> {{ t('offers.button.highlight') }}</summary>
+            <summary :title="t('offers.highlightButton')" :aria-label="t('offers.highlightButton')"><span aria-hidden="true">🔎</span></summary>
             <label class="check"><input v-model="confirmed" type="checkbox" @change="clearHighlight" />{{ t('offers.tabConfirmed', { tab: entry.offer.section }) }}</label>
             <p v-if="highlightReason !== 'ready'" class="status">{{ t('offers.highlight.' + highlightReason) }}</p>
-            <button :disabled="highlightReason !== 'ready'" @click="showHighlight">{{ t('offers.highlightButton') }}</button>
-            <button @click="clearHighlight">{{ t('offers.hideHighlight') }}</button>
+            <button class="trade-icon" :disabled="highlightReason !== 'ready'" :title="t('offers.highlightButton')" :aria-label="t('offers.highlightButton')" @click="showHighlight"><span aria-hidden="true">🔎</span></button>
+            <button class="trade-icon" :title="t('offers.hideHighlight')" :aria-label="t('offers.hideHighlight')" @click="clearHighlight"><span aria-hidden="true">❌</span></button>
           </details>
         </template>
       </article>
@@ -260,15 +260,15 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
         <TradeConversation v-if="trade.showTradeConversation !== false" :messages="entry.conversation" :player="entry.player" :language="language" :t="t"/>
         <div class="offer-heading">
           <div class="offer-actions">
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(entry.id)"><span aria-hidden="true">📍</span> {{ t('offers.button.locate') }}</button>
+            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(entry.id)"><span aria-hidden="true">📍</span></button>
             <template v-if="entry.kind === 'sent'">
               <ReplyLanguagePicker :value="entry.replyLanguage" :detected="entry.detectedReplyLanguage" :known="entry.sellerLanguage" :disabled="busy!==null" :t="t" @change="changeReplyLanguage(entry,$event)"/>
-              <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.repeatRequest')" :aria-label="t('offers.repeatRequest')" @click="playerAction(entry.id, 'repeat')"><span aria-hidden="true">🔁</span> {{ t('offers.button.repeat') }}</button>
+              <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.repeatRequest')" :aria-label="t('offers.repeatRequest')" @click="playerAction(entry.id, 'repeat')"><span aria-hidden="true">🔁</span></button>
               <button v-for="{ action, icon, label } in sentActions" :key="action" class="trade-icon" type="button"
-                :disabled="busy !== null" :title="t(label)" :aria-label="t(label)" @click="playerAction(entry.id, action)"><span aria-hidden="true">{{ icon }}</span> {{ t('offers.button.' + action) }}</button>
+                :disabled="busy !== null" :title="t(label)" :aria-label="t(label)" @click="playerAction(entry.id, action)"><span aria-hidden="true">{{ icon }}</span></button>
             </template>
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click="playerAction(entry.id, 'ignore')"><span aria-hidden="true">🚫</span> {{ t('offers.button.ignore') }}</button>
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.removeRequest')" :aria-label="t('offers.removeRequest')" @click="removeRequest(entry.id)"><span aria-hidden="true">🗑️</span> {{ t('offers.button.dismiss') }}</button>
+            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click="playerAction(entry.id, 'ignore')"><span aria-hidden="true">🚫</span></button>
+            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.removeRequest')" :aria-label="t('offers.removeRequest')" @click="removeRequest(entry.id)"><span aria-hidden="true">🗑️</span></button>
           </div>
         </div>
       </article>
@@ -284,12 +284,12 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
         </div>
         <TradeConversation v-if="trade.showTradeConversation !== false" :messages="offer.conversation" :player="offer.buyer" :language="language" :t="t"/>
         <div class="offer-actions">
-          <button class="trade-icon" :title="t('sales.confirm')" @click="recordSale(offer.id)"><span aria-hidden="true">🧾</span> {{ t('offers.button.sale') }}</button><button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(offer.id)"><span aria-hidden="true">📍</span> {{ t('offers.button.locate') }}</button>
-          <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click="playerAction(offer.id, 'ignore')"><span aria-hidden="true">🚫</span> {{ t('offers.button.ignore') }}</button>
+          <button class="trade-icon" :title="t('sales.confirm')" :aria-label="t('sales.confirm')" @click="recordSale(offer.id)"><span aria-hidden="true">🧾</span></button><button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(offer.id)"><span aria-hidden="true">📍</span></button>
+          <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click="playerAction(offer.id, 'ignore')"><span aria-hidden="true">🚫</span></button>
         </div>
       </article>
     </div>
-    <div v-if="saleDraft" class="sale-confirm ornate-panel"><p>{{t('sales.confirmPrompt')}}</p><div class="row"><input v-model.number="saleDraft.amount" type="number" min="0" :aria-label="t('sales.amount')"/><select v-model="saleDraft.currency" :aria-label="t('price.currencies')"><option v-for="currency in currencies.entries" :key="currency.id" :value="currency.id">{{currency[language]}}</option></select></div><div class="companion-actions"><button :disabled="saleDraft.amount===null||!Number.isFinite(saleDraft.amount)||saleDraft.amount<0" @click="confirmSale">{{t('sales.confirm')}}</button><button @click="saleDraft=null">{{t('capture.cancel')}}</button></div></div>
+    <div v-if="saleDraft" class="sale-confirm ornate-panel"><p>{{t('sales.confirmPrompt')}}</p><div class="row"><input v-model.number="saleDraft.amount" type="number" min="0" :aria-label="t('sales.amount')"/><select v-model="saleDraft.currency" :aria-label="t('price.currencies')"><option v-for="currency in currencies.entries" :key="currency.id" :value="currency.id">{{currency[language]}}</option></select></div><div class="companion-actions"><button class="trade-icon" :disabled="saleDraft.amount===null||!Number.isFinite(saleDraft.amount)||saleDraft.amount<0" :title="t('sales.confirm')" :aria-label="t('sales.confirm')" @click="confirmSale"><span aria-hidden="true">✅</span></button><button class="trade-icon" :title="t('capture.cancel')" :aria-label="t('capture.cancel')" @click="saleDraft=null"><span aria-hidden="true">❌</span></button></div></div>
     <p v-if="feedback" class="status" role="status">{{ feedback }}</p>
   </section>
 </template>

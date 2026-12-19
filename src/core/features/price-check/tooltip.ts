@@ -1,4 +1,5 @@
 import type { Lang } from '../../../shared/types';
+import { weaponDamage } from './item-properties';
 import { socketCountText } from './item-text';
 
 /**
@@ -36,7 +37,7 @@ function resolveFrameType(item: Record<string, any>): string | null {
 }
 
 export type TooltipSegment = { text: string; tone: 'label' | 'value' | 'augmented' | 'unmet' };
-export type TooltipLine = { text: string; kind: 'name' | 'type' | 'property' | 'requirement' | 'mod' | 'skill' | 'meta' | 'note'; segments?: TooltipSegment[]; affix?: 'prefix' | 'suffix' | 'implicit' };
+export type TooltipLine = { text: string; kind: 'name' | 'type' | 'property' | 'requirement' | 'mod' | 'skill' | 'meta' | 'note'; segments?: TooltipSegment[]; affix?: 'prefix' | 'suffix' | 'implicit'; statId?: string };
 
 export function listingAffix(parts: readonly { tier?: unknown }[]): { kind: 'prefix' | 'suffix'; tier?: number } | undefined {
   const tiers = parts.map(part => typeof part?.tier === 'string' ? /^([PS])(\d+)$/iu.exec(part.tier) : null);
@@ -64,6 +65,12 @@ function valuesToString(values: unknown): string {
     .join(', ');
 }
 
+function modifierIdentity(mod: unknown): { statId?: string } {
+  const hash = typeof mod === 'object' && mod !== null && 'hash' in mod ? mod.hash : undefined;
+  const id = typeof hash === 'string' ? hash.replace(/^stat\./u, '') : '';
+  return /^[a-z]+\.[a-zA-Z0-9_]+$/u.test(id) ? { statId: id } : {};
+}
+
 /**
  * Сбор тултипа предмета из ответа `fetch` в виде, близком к игровому окну предмета:
  * имя, базовый тип, свойства, требования, уровень предмета, модификаторы, даруемые умения, примечание.
@@ -76,6 +83,17 @@ export function buildTooltip(item: Record<string, any>, note: string | null, lan
 
   const typeLine = typeof item.typeLine === 'string' ? item.typeLine.trim() : '';
   if (typeLine !== '') lines.push({ text: stripBilingual(typeLine, lang), kind: 'type' });
+
+  const damage = weaponDamage({ properties: (Array.isArray(item.properties) ? item.properties : []).map(property => ({
+    label: stripBilingual(String(property.name ?? ''), lang),
+    value: stripBilingual(valuesToString(property.values), lang), flags: [],
+  })) });
+  if (damage && [damage.dps, damage.pdps, damage.edps].every(Number.isFinite)) {
+    const labels = lang === 'ru' ? ['УВС', 'Физический УВС', 'Стихийный УВС'] : ['DPS', 'Physical DPS', 'Elemental DPS'];
+    for (const [index, value] of [damage.dps, damage.pdps, damage.edps].entries()) {
+      lines.push({ text: `${labels[index]}: ${Math.round(value * 100) / 100}`, kind: 'property' });
+    }
+  }
 
   for (const property of item.properties ?? []) {
     const label = stripBilingual(String(property.name ?? ''), lang);
@@ -110,14 +128,14 @@ export function buildTooltip(item: Record<string, any>, note: string | null, lan
 
   for (const mod of Array.isArray(item.implicitMods) ? item.implicitMods : []) {
     const description = typeof mod === 'string' ? mod : typeof mod?.description === 'string' ? mod.description : '';
-    if (description.trim()) lines.push({ text: stripBilingual(description, lang), kind: 'mod', affix: 'implicit' });
+    if (description.trim()) lines.push({ text: stripBilingual(description, lang), kind: 'mod', affix: 'implicit', ...modifierIdentity(mod) });
   }
   for (const field of ['explicitMods', 'craftedMods', 'fracturedMods', 'desecratedMods', 'enchantMods']) {
     for (const mod of Array.isArray(item[field]) ? item[field] : []) {
       const description = typeof mod === 'string' ? mod : typeof mod?.description === 'string' ? mod.description : '';
       if (!description.trim()) continue;
       const affix = listingAffix(Array.isArray(mod?.mods) ? mod.mods : [])?.kind;
-      lines.push({ text: stripBilingual(description, lang), kind: 'mod', ...(affix ? { affix } : {}) });
+      lines.push({ text: stripBilingual(description, lang), kind: 'mod', ...(affix ? { affix } : {}), ...modifierIdentity(mod) });
     }
   }
 

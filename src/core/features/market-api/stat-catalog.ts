@@ -1,10 +1,10 @@
-import { compileStatTemplate as compile,statTextVariants } from './stat-values';
+import { compileStatTemplate as compile,statTextVariants, normalizeStatText } from './stat-values';
 import {aggregateItemStats} from './aggregate-item-stats';
 import { propertyKey, firstNumber, meanDamage, requirementProperties, weaponDamage, isWeapon, propertyFilters, corruptedProperty } from '../price-check/item-properties';
 import { copiedGemSockets } from '../price-check/gem-sockets';
 import { normalizeRarity, type ItemModGroup } from '../price-check/item-parser';
-import { itemSourceKinds, type ItemSourceKind } from '../price-check/item-sources';
-import { itemTextSegments, type ItemTextSegment } from '../price-check/item-text';
+import { itemSourceKinds, fixedValueStat, type ItemSourceKind } from '../price-check/item-sources';
+import { socketCountText, itemTextSegments, type ItemTextSegment } from '../price-check/item-text';
 import ru from '../../../../data/item-stats.ru.json';
 import en from '../../../../data/item-stats.en.json';
 import type { Lang } from '../../../shared/types';
@@ -13,7 +13,19 @@ import { stripBilingual } from '../price-check/tooltip';
 export type StatEntry = { id: string; text: string; type: string };
 export type StatCatalog = { locale: Lang; updatedAt: number; entries: StatEntry[] };
 export type StatCandidate = StatEntry & { values: number[]; alternativeIds?: string[]; inverted?:boolean };
-export type ItemStatRow = { key: number; text: string; candidates: StatCandidate[]; propertyIndex?: number; lineIndex?: number; preferredId?: string; segments?: ItemTextSegment[]; sourceKind?: ItemSourceKind; affix?: ItemModGroup; computed?: boolean; contributions?:Array<{text:string;lineIndex:number;affix:ItemModGroup}> };
+/** Preserve rolled range endpoints when initializing the editable trade bounds. */
+export function statFilterBounds(candidate: StatCandidate | undefined): { min:number; max?:number } | undefined {
+  if (!candidate) return undefined;
+  if (candidate.values.length === 1) return { min:candidate.values[0]! };
+  if (candidate.values.length === 2 && /(?:# to #|от # до #)/iu.test(candidate.text) && /damage|урон/iu.test(candidate.text)) {
+    return { min:candidate.values[0]!, max:candidate.values[1]! };
+  }
+  return undefined;
+}
+export function statFilterValue(candidate: StatCandidate | undefined): number | undefined {
+  return statFilterBounds(candidate)?.min;
+}
+export type ItemStatRow = { key: number; text: string; candidates: StatCandidate[]; propertyIndex?: number; lineIndex?: number; preferredId?: string; segments?: ItemTextSegment[]; sourceKind?: ItemSourceKind; fixedValue?:boolean; affix?: ItemModGroup; computed?: boolean; contributions?:Array<{text:string;lineIndex:number;affix?:ItemModGroup}> };
 export type SelectedStat = { row: number; id: string; min?: number; max?: number; alternativeIds?: string[]; kind?: 'item-level' | 'gem-sockets' | 'property' | 'base-skill' };
 /** Includes catalogue IDs grouped under one visible unique modifier. */
 export const statCandidateForId = (row: ItemStatRow, id: string): StatCandidate | undefined =>
@@ -53,7 +65,7 @@ function patterns(catalog: StatCatalog) {
   if (!result) {
     result = new Map();
     for (const entry of catalog.entries) {
-      const key = shape(normalized(entry.text));
+      const key = shape(normalizeStatText(entry.text));
       const bucket = result.get(key) ?? []; bucket.push({ entry }); result.set(key, bucket);
     }
     compiled.set(catalog, result);
@@ -67,7 +79,7 @@ export function matchItemStats(item: ParsedItem, catalog: StatCatalog = bundledS
   const properties: Source[] = item.properties.flatMap((property, propertyIndex): Source[] => {
     if (/^(Требуется|Requires)$/iu.test(property.label)) return requirementProperties(property.value).map(part => ({ text: part.text, known: true, propertyIndex, property: part.key, value: part.value, requirement: true }));
     const key = propertyKey(property.label);
-    return [{ text: `${property.label}: ${property.value}`, known: true, propertyIndex, property: key, value: key === 'damage' ? meanDamage(property.value) : firstNumber(property.value), level: key === 'ilvl' }];
+    return [{ text: `${property.label}: ${property.value}`, known: true, propertyIndex, property: key, value: key === 'damage' ? meanDamage(property.value) : firstNumber(key === 'rune_sockets' ? socketCountText(`${property.label}: ${property.value}`).split(':').slice(1).join(':') : property.value), level: key === 'ilvl' }];
   });
   const sources: Source[] = [...properties, ...item.mods.map(mod => ({ text: mod.text, known: true, explicitGroup: !!mod.group, ...(mod.group ? { affix: mod.group } : {}) })), ...item.freeText.map(text => ({ text, known: false }))];
   const original = item.raw.split(/\r?\n/).map(line => normalized(line));
@@ -77,17 +89,35 @@ export function matchItemStats(item: ParsedItem, catalog: StatCatalog = bundledS
   for (const source of sources) {
     const segments = itemTextSegments(source.text);
     const displayText = segments.map(segment => segment.text).join('');
-    const clean = normalized(displayText.replace(/(?<=\d)\(\s*[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?\s*\)/g, ''));
+    const clean = normalizeStatText(displayText.replace(/(?<=\d)\(\s*[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?\s*\)/g, ''));
     let candidates: StatCandidate[] = [];
     const corruption = !source.known && /^(?:corrupted|оскверн[её]но?)$/iu.test(source.text.trim());
     if (corruption) candidates.push({ id: corruptedProperty, text: source.text, type: 'corrupted', values: [] });
     if (source.property && source.value !== undefined) candidates.push({ id: 'property.' + source.property, text: source.text, type: source.level ? 'item-level' : 'property', values: [source.value] });
     for (const variant of source.property || corruption ? [] : statTextVariants(clean)) for (const candidate of index.get(shape(variant.text)) ?? []) {
       const { entry } = candidate;
+      const scope=/\((Jewel|Самоцвет|Charm|Оберег|Flask|Флакон)\)\s*$/iu.exec(entry.text)?.[1];
+      if(scope){
+        const expected=/^(?:Jewel|Самоцвет)$/iu.test(scope)?/jewel|самоцвет/iu:/^(?:Charm|Оберег)$/iu.test(scope)?/charm|оберег/iu:/flask|флакон/iu;
+        if(!expected.test(item.itemClass))continue;
+      }
       if(variant.inverted&&!/^\+?#%?\s/u.test(entry.text))continue;
-      candidate.pattern ??= compile(normalized(entry.text));
+      candidate.pattern ??= compile(normalizeStatText(entry.text));
       const match = candidate.pattern.exec(variant.text);
       if (match) candidates.push({ ...entry, values: match.slice(1).map((value,i) => Number(value.replace(',', '.'))*(variant.inverted&&i===0?-1:1)),...(variant.inverted?{inverted:true}:{}) });
+    }
+    // Clipboard text omits the trade catalogue's Local annotation. Resolve it
+    // from the item's own defence/weapon properties, rather than picking the
+    // identically worded global stat (which the item does not possess).
+    const local = (candidate: StatCandidate) => /\((?:Local|На предмете)\)\s*$/iu.test(candidate.text);
+    if (candidates.some(local)) {
+      const defence = /(?:брони|к броне|armour)/iu.test(clean) ? 'ar'
+        : /(?:уклонени[юя]|evasion rating)/iu.test(clean) ? 'ev'
+        : /(?:энергетического щита|energy shield)/iu.test(clean) ? 'es' : undefined;
+      const block = /(?:шанса блока|block chance)/iu.test(clean);
+      const localItem = defence ? item.properties.some(property => propertyKey(property.label) === defence)
+        : block ? item.properties.some(property => /^(?:Шанс блока|Block Chance)$/iu.test(property.label)) : isWeapon(item);
+      candidates = candidates.filter(candidate => local(candidate) === localItem);
     }
     if (!candidates.length && /^(Дарует умение|Grants Skill):/iu.test(source.text) && !/(?:\d+\s*уровня|Level\s*\d+)/iu.test(source.text)) candidates.push({ id: 'property.base_skill_' + source.propertyIndex, text: source.text, type: 'base-skill', values: [] });
     if (!source.known && !candidates.length) continue;
@@ -123,9 +153,10 @@ export function matchItemStats(item: ParsedItem, catalog: StatCatalog = bundledS
     candidates=[...visible.values()];
     const explicit = candidates.filter(candidate => candidate.type === 'explicit');
     const preferred = candidates.length === 1 ? candidates[0] : explicit.length === 1 && (source.explicitGroup || candidates.every(candidate => ['explicit', 'fractured', 'crafted', 'desecrated'].includes(candidate.type) && candidate.id.split('.').slice(1).join('.') === explicit[0]!.id.split('.').slice(1).join('.'))) ? explicit[0] : undefined;
-    rows.push({ key: rows.length, text: displayText, segments, sourceKind, candidates, ...(source.affix ? { affix: source.affix } : {}), ...(preferred ? { preferredId: preferred.id } : {}), ...(lineIndex >= 0 ? { lineIndex } : {}), ...(source.propertyIndex !== undefined ? { propertyIndex: source.propertyIndex } : {}) });
+    rows.push({ key: rows.length, text: displayText, segments, sourceKind, ...(fixedValueStat(source.text).fixedValue?{fixedValue:true}:{}), candidates, ...(source.affix ? { affix: source.affix } : {}), ...(preferred ? { preferredId: preferred.id } : {}), ...(lineIndex >= 0 ? { lineIndex } : {}), ...(source.propertyIndex !== undefined ? { propertyIndex: source.propertyIndex } : {}) });
   }
-  if (isWeapon(item)) {
+  {
+    // Damage and attack-speed properties are authoritative, including new weapon classes.
     const damage = weaponDamage(item);
     const labels = item.locale === 'ru' ? ['УВС', 'Физический УВС', 'Стихийный УВС'] : ['DPS', 'Physical DPS', 'Elemental DPS'];
     for (const [position, key] of (damage ? ['dps', 'pdps', 'edps'] : []).entries()) {
@@ -156,12 +187,12 @@ export function validateSelectedStats(rows: ItemStatRow[], raw: unknown): Select
     if (!selection || !Number.isInteger(selection.row) || typeof selection.id !== 'string') throw new Error('Invalid stat filter');
     const row = rows.find(row => row.key === selection.row);
     const candidate = row && statCandidateForId(row, selection.id);
-    if (!candidate || seen.has(candidate.id)) throw new Error('Unknown or duplicate stat filter');
+    if (row?.fixedValue || !candidate || seen.has(candidate.id)) throw new Error('Unknown or duplicate stat filter');
     seen.add(candidate.id);
     const result: SelectedStat = { row: selection.row, id: candidate.id, ...(candidate.type === 'base-skill' ? { kind: 'base-skill' as const } : candidate.id === 'property.ilvl' ? { kind: 'item-level' as const } : candidate.id === 'property.gem_sockets' ? { kind: 'gem-sockets' as const } : candidate.id.startsWith('property.') && propertyFilters[candidate.id.slice(9)] ? { kind: 'property' as const } : {}) };
     if (candidate.alternativeIds?.length) result.alternativeIds = [...candidate.alternativeIds];
     for (const bound of ['min', 'max'] as const) if (selection[bound] !== undefined) {
-      if (candidate.values.length !== 1 || typeof selection[bound] !== 'number' || !Number.isFinite(selection[bound]) || Math.abs(selection[bound]) > 1e9) throw new Error('Invalid stat range');
+      if (statFilterValue(candidate) === undefined || typeof selection[bound] !== 'number' || !Number.isFinite(selection[bound]) || Math.abs(selection[bound]) > 1e9) throw new Error('Invalid stat range');
       if (candidate.id.startsWith('property.') && selection[bound] < 0) throw new Error('Invalid property range');
       if ((candidate.type === 'skill' || /^property\.(ilvl|gem_level|lvl|area_level|map_tier)$/.test(candidate.id)) && (!Number.isInteger(selection[bound]) || selection[bound] < 1)) throw new Error('Invalid level range');
       if (candidate.type === 'gem-sockets' && (!Number.isInteger(selection[bound]) || selection[bound] < 0 || selection[bound] > 5)) throw new Error('Invalid support socket count');

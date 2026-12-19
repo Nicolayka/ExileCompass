@@ -12,7 +12,7 @@ export type CapturePort = {
   clipboardSequence: () => number;
   clipboardOwnerProcess: () => number | null;
   readText: () => Promise<string>;
-  sendCopy: (target: CaptureTarget) => boolean | Promise<boolean>;
+  sendCopy: (target: CaptureTarget, mode?: 'advanced' | 'basic') => boolean | Promise<boolean>;
   now: () => number;
   wait: (ms: number) => Promise<void>;
 };
@@ -45,11 +45,11 @@ export async function captureHoveredItem(port: CapturePort): Promise<CaptureResu
     const error = check(); if (error) return failure(error);
     if (!port.keysReleased()) return failure('keys-held');
     let readFailed = false;
-    // The game can miss the first chord while restoring its tooltip. Retry only
+    // If advanced copy is ignored, fall back once to ordinary Ctrl+C. Retry only
     // when nothing was copied; never replace a fresh foreign/invalid clipboard.
     for (let attempt = 0; attempt < 2; attempt++) {
       const previousSequence = port.clipboardSequence();
-      if (!await port.sendCopy(initial)) return failure('input-error');
+      if (!await port.sendCopy(initial, attempt === 0 ? 'advanced' : 'basic')) return failure('input-error');
       const copyDeadline = port.now() + 1200;
       while (port.now() < copyDeadline) {
         const error = check(); if (error) return failure(error);

@@ -1,7 +1,13 @@
 <script setup lang="ts">
+import {PROJECT_PAGE} from '../core/features/updates/github-releases';
 import DownloadCount from './DownloadCount.vue';
+import PriceMarkerSymbol from './PriceMarkerSymbol.vue';
+import CloneFrameSettings from './CloneFrameSettings.vue';
+import CampaignCatalog from './CampaignCatalog.vue';
+import { defaultPriceMarker, priceMarkerShapes, priceMarkerAnimations } from '../shared/price-marker';
 import MechanicHelp from './MechanicHelp.vue';
 import type {TutorialTopic} from './tutorials';
+import ExileUiNotice from './ExileUiNotice.vue';
 import NeverSinkNotice from './NeverSinkNotice.vue';
 import PathOfFilterNotice from './PathOfFilterNotice.vue';
 import { notificationSounds, type NotificationSound,type NotificationSoundAsset } from '../shared/notification-sound';
@@ -28,7 +34,7 @@ import appIcon from '../../assets/exilecompass-icon-256.png';
 import { version as packageVersion } from '../../package.json';
 import StashFrameFields from './StashFrameFields.vue';
 import type { StashAnchor } from '../core/features/stash/highlight';
-import type { StashFrameDraft } from '../shared/ipc';
+import type { StashFrameDraft, TrialScanImage } from '../shared/ipc';
 import KeyPairInput from './KeyPairInput.vue';
 import { bundledLeagues, leagueLabel, type League } from '../core/features/market-api/leagues';
 import HotkeyInput from './HotkeyInput.vue';
@@ -56,7 +62,12 @@ const gameAutostartAvailable = ref(false);
 const supportError = ref('');
 async function openSupport(): Promise<void> {
   supportError.value = '';
-  try { await api.openSupport(); } catch { supportError.value = t('about.openFailed'); }
+  try { await api.openSupport(); } catch { supportError.value = t('about.openExternalFailed',{url:'https://discord.gg/9kdv7sntmn'}); }
+}
+async function openProject():Promise<void>{
+  supportError.value='';
+  try{if(!api.openProject)throw Error('Project link unavailable');await api.openProject();}
+  catch{supportError.value=t('about.openExternalFailed',{url:PROJECT_PAGE});}
 }
 const saveError = ref('');
 const snapshot = ref<GameSnapshot | null>(null);
@@ -106,7 +117,10 @@ const sectionTutorial = computed<TutorialTopic|undefined>(()=>{
  return undefined;
 });
 let stopModuleShortcut: (() => void) | undefined;
-onBeforeUnmount(() => stopModuleShortcut?.());
+let stopTrialScanImage:(()=>void)|undefined;
+let initialSettingsLoad:Promise<void>=Promise.resolve();
+const trialCapturedImage=ref<TrialScanImage>();
+onBeforeUnmount(() => {stopModuleShortcut?.();stopTrialScanImage?.();});
 const filterItem=ref('');
 const loaded = ref(false);
 const loadError = ref('');
@@ -180,6 +194,10 @@ const form = reactive({
   priceMaxListings: 10,
   priceStatus: 'online' as 'any' | 'online' | 'onlineleague',
   pricePlacement: 'center' as 'center' | 'cursor',
+  priceMarkerAppearance: { ...defaultPriceMarker },
+  cloneFrames: [] as import('../core/features/clone-frames').CloneFrame[],
+  priceShowSourceValues: true,
+  priceHighlightSelectedStats: true,
   windowX: 0,
   windowY: 0,
   windowW: 1920,
@@ -267,6 +285,10 @@ function apply(model: SettingsModel): void {
   form.priceMaxListings = model.priceMaxListings;
   form.priceStatus = model.priceStatus;
   form.pricePlacement = model.pricePlacement;
+  form.priceMarkerAppearance = { ...(model.priceMarkerAppearance ?? defaultPriceMarker), animation: model.priceMarkerAppearance?.animation ?? 'none' };
+  form.cloneFrames = JSON.parse(JSON.stringify(model.cloneFrames ?? []));
+  form.priceShowSourceValues = model.priceShowSourceValues ?? true;
+  form.priceHighlightSelectedStats = model.priceHighlightSelectedStats ?? true;
   form.hasWindow = Boolean(model.gameWindow);
   form.hasAnchor = Boolean(model.anchor);
   form.correctionX = model.windowCorrection.x;
@@ -376,6 +398,10 @@ async function save(): Promise<void> {
       endgame: form.endgame,
       gameFiles: { readLog: form.readLog, readConfig: form.readConfig },
       pricePlacement: form.pricePlacement,
+      priceMarkerAppearance: { ...form.priceMarkerAppearance },
+      cloneFrames: JSON.parse(JSON.stringify(form.cloneFrames)),
+      priceShowSourceValues: form.priceShowSourceValues,
+      priceHighlightSelectedStats: form.priceHighlightSelectedStats,
       manualInstallDir: form.manualInstallDir.trim() === '' ? null : form.manualInstallDir.trim(),
       gameWindow: form.hasWindow
         ? { x: form.windowX, y: form.windowY, width: form.windowW, height: form.windowH }
@@ -420,6 +446,18 @@ async function refreshData(): Promise<void> {
 }
 
 onMounted(() => {
+  initialSettingsLoad=reload();
+  stopTrialScanImage=api.onTrialScanImage?.(async capture=>{
+    await initialSettingsLoad;
+    if(!notificationAlive)return;
+    activeTab.value='campaign';subtabSelections.campaign='endgame';endgameTab.value='sekhema';
+    trialCapturedImage.value=capture;
+    await nextTick();
+    const target=settingsRoot.value?.querySelector<HTMLElement>('[data-module-section="trial-scan"]');
+    let node:HTMLElement|null=target??null;
+    while(node){if(node instanceof HTMLDetailsElement)node.open=true;node=node.parentElement;}
+    target?.scrollIntoView?.({block:'start'});
+  });
   void api.takeFilterItem?.().then(text=>{if(text){filterItem.value=text;activeTab.value='tools';subtabSelections.tools='filter';}});
   api.onItemTransfer?.(item=>{if(item.target==='filter'){void api.takeFilterItem?.();filterItem.value=item.text;activeTab.value='tools';subtabSelections.tools='filter';}});
   stopModuleShortcut = api.onModuleShortcut?.(async action => {
@@ -441,7 +479,6 @@ onMounted(() => {
   void loadLeagues();
   void updateCatalogs();
   document.body.classList.add('settings-window');
-  void reload();
   api.onOffersUpdate(state => { pendingOffers.value = state.active.length; });
   api.onSnapshotUpdate(state => { snapshot.value = state; });
   api.onGameWindowUpdate((state) => {
@@ -532,6 +569,14 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             <label>{{ t('settings.priceListings') }}<input v-model.number="form.priceMaxListings" type="number" min="1" max="10" :disabled="!form.priceCheckEnabled" /></label>
             <p class="status">{{ t('settings.hoverCaptureHint') }}</p>
             <label>{{ t('settings.pricePlacement') }}<select v-model="form.pricePlacement"><option value="center">{{ t('settings.priceCenter') }}</option><option value="cursor">{{ t('settings.priceCursor') }}</option></select></label>
+            <label class="check"><input v-model="form.priceHighlightSelectedStats" name="priceHighlightSelectedStats" type="checkbox" />{{ t('settings.priceHighlightSelectedStats') }}</label>
+            <label class="check"><input v-model="form.priceShowSourceValues" name="priceShowSourceValues" type="checkbox" />{{ t('settings.priceShowSourceValues') }}</label>
+            <fieldset class="price-marker-settings"><legend>{{ t('settings.priceMarker') }}</legend>
+              <label>{{ t('settings.priceMarkerColor') }}<input v-model="form.priceMarkerAppearance.color" name="priceMarkerColor" type="color" /></label>
+              <label>{{ t('settings.priceMarkerShape') }}<select v-model="form.priceMarkerAppearance.shape" name="priceMarkerShape"><option v-for="shape in priceMarkerShapes" :key="shape" :value="shape">{{ t('settings.priceMarkerShape.' + shape) }}</option></select></label>
+              <label>{{ t('settings.priceMarkerAnimation') }}<select v-model="form.priceMarkerAppearance.animation" name="priceMarkerAnimation"><option v-for="animation in priceMarkerAnimations" :key="animation" :value="animation">{{ t('settings.priceMarkerAnimation.' + animation) }}</option></select></label>
+              <div class="price-marker-preview"><span>{{ t('settings.priceMarkerPreview') }}</span><PriceMarkerSymbol :appearance="form.priceMarkerAppearance" /></div>
+            </fieldset>
             <p class="status">{{ t('settings.priceCloseHint') }}</p>
             <p class="status warn">{{ t('price.baseOnly') }}</p>
             </div></div><div v-show="subtabSelections.price === 'character'" class="settings-single-group"><h2>{{ t('settings.characterStats') }}</h2><div class="settings-group-body">
@@ -555,6 +600,7 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
           <section v-else-if="activeTab === 'campaign'" class="campaign-settings">
             <div v-show="subtabSelections.campaign === 'campaign'" class="campaign-settings-group" role="group" aria-labelledby="campaign-group-campaign">
               <h2 id="campaign-group-campaign">{{ t('settings.campaignGroup.campaign') }}</h2>
+              <details class="settings-group"><summary>{{ t('campaignCatalog.title') }}</summary><div class="settings-group-body"><CampaignCatalog :language="campaignLanguage" :t="t" settings /></div></details>
               <details class="settings-group"><summary>{{t('campaignSamples.title')}}<span class="development-badge">{{t('campaignSamples.development')}}</span></summary><div class="settings-group-body"><CampaignSamples :language="campaignLanguage" :t="t" /></div></details>
               <details class="settings-group">
                 <summary>{{ t('areaGuide.title') }}</summary>
@@ -588,7 +634,7 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             </div>
             <div v-show="subtabSelections.campaign === 'endgame'" class="campaign-settings-group" role="group" aria-labelledby="campaign-group-endgame">
               <h2 v-show="endgameTab === 'endgame'" id="campaign-group-endgame">{{ t('settings.campaignGroup.endgame') }}</h2>
-              <EndgameTools v-model="form.endgame" :section="endgameTab" :language="campaignLanguage" :t="t" />
+              <EndgameTools v-model="form.endgame" :section="endgameTab" :language="campaignLanguage" :t="t" :initial-trial-capture="trialCapturedImage" />
             </div>
           </section>
           <section v-else-if="activeTab === 'tools'" class="campaign-settings">
@@ -606,9 +652,14 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             <p class="status">{{ t('settings.refreshHint') }}</p>
             <GameInfo :snapshot="snapshot" :t="t" />
           </section>
-          <section v-else-if="activeTab === 'overlay'">
+          <template v-else-if="activeTab === 'overlay'">
+            <section>
               <div class="settings-module-launch" data-module-launch="layouts"><div class="settings-module-intro"><h2>{{t('layouts.title')}}</h2><p class="muted">{{t('settings.layoutsLaunchHint')}}</p></div><div class="settings-module-controls"><button type="button" class="tool-launch-button" @click="api.openModule?.('layouts')">{{t('settings.moduleOpen')}}</button><span class="module-shortcut muted">{{form.moduleHotkeys.layouts?acceleratorLabel(form.moduleHotkeys.layouts):t('settings.shortcutUnassigned')}}</span><button type="button" class="tool-launch-button" @click="activeTab='general';generalTab='hotkeys'">{{t('settings.general.hotkeys')}}</button></div></div>
-            <h2>{{ t('settings.section.window') }}</h2>
+            </section>
+            <section data-settings-group="game-display">
+              <h2>{{t('settings.overlayGroup.game')}}</h2>
+              <div class="settings-group-body">
+            <details class="settings-group" data-settings-group="game-window"><summary>{{ t('settings.section.window') }}</summary><div class="settings-group-body">
             <p class="status">{{ t('window.' + (snapshot?.windowState.source ?? 'unavailable')) }}</p>
             <p v-if="snapshot?.gameWindow" class="status">X: {{ snapshot.gameWindow.x }} · Y: {{ snapshot.gameWindow.y }} · {{ snapshot.gameWindow.width }} × {{ snapshot.gameWindow.height }}</p>
             <p v-if="snapshot?.windowState.error" class="status warn">{{ t('window.readError') }}</p>
@@ -630,7 +681,11 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
               <label>{{ t('settings.height') }}<input v-model.number="form.windowH" type="number" :disabled="!form.hasWindow" /></label>
             </div>
             <p class="status">{{ t('settings.windowHint') }}</p>
-          </section>
+            </div></details>
+            <details class="settings-group"><summary>{{ t('cloneFrames.title') }}<span class="development-badge">{{t('campaignSamples.development')}}</span></summary><div class="settings-group-body"><CloneFrameSettings v-model="form.cloneFrames" :t="t" /></div></details>
+              </div>
+            </section>
+          </template>
           <section v-else-if="activeTab === 'trading' && ['history','sales'].includes(subtabSelections.trading!)" class="settings-tool-body"><button class="tool-launch-button" @click="api.showUtility?.(subtabSelections.trading as 'history'|'sales')">{{t(subtabSelections.trading+'.title')}}</button></section>
           <section v-else-if="activeTab === 'trading' && subtabSelections.trading === 'inventory'" class="settings-tool-body"><button class="tool-launch-button" @click="api.showUtility?.('inventory')">{{t('inventory.title')}}</button></section>
           <template v-else-if="activeTab === 'trading' && subtabSelections.trading === 'stash'">
@@ -677,10 +732,13 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
               <dt>{{t('about.downloads')}}</dt><dd><DownloadCount :t="t" :language="lang" /></dd>
             </dl>
             <h3>{{ t('about.community') }}</h3>
-            <a href="https://discord.gg/9kdv7sntmn" @click.prevent="openSupport">Discord · discord.gg/9kdv7sntmn</a>
+            <div class="about-community-actions">
+              <a class="about-community-link" href="https://discord.gg/9kdv7sntmn" @click.prevent="openSupport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M8 10v2m8-2v2m-7 3h6"/></svg><span><strong>Discord</strong><small>{{t('about.discordHint')}}</small></span><span class="about-community-arrow" aria-hidden="true">↗</span></a>
+              <a class="about-community-link" :href="PROJECT_PAGE" @click.prevent="openProject"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="5" r="3"/><circle cx="17" cy="5" r="3"/><circle cx="7" cy="19" r="3"/><path d="M7 8v8m10-8c0 6-10 2-10 8"/></svg><span><strong>GitHub</strong><small>{{t('about.githubHint')}}</small></span><span class="about-community-arrow" aria-hidden="true">↗</span></a>
+            </div>
             <p v-if="supportError" class="status warn" role="alert">{{ supportError }}</p>
             <UpdateNotice :t="t" />
-            <details class="settings-group component-licenses"><summary>{{t('thirdParty.title')}}</summary><div class="settings-group-body"><NeverSinkNotice :t="t" /><PathOfFilterNotice :t="t" /></div></details>
+            <details class="settings-group component-licenses"><summary>{{t('thirdParty.title')}}</summary><div class="settings-group-body"><NeverSinkNotice :t="t" /><PathOfFilterNotice :t="t" /><ExileUiNotice :t="t" /></div></details>
           </section>
           <section v-else-if="activeTab === 'changelog'" class="settings-changelog">
             <article class="upcoming-changes"><h3>{{t('changelog.upcoming')}}</h3><ul><li v-for="entry in [...upcomingChanges[lang].added,...upcomingChanges[lang].changed]" :key="entry">{{entry}}</li></ul></article>

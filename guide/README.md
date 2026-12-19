@@ -14,4 +14,4 @@
 
 [Скриншоты / Screenshots](screenshots.md) · [Разработка / Development](development.md) · [Главная / Home](../README.md)
 
-[Изменения 0.1.7 / Changes in 0.1.7](releases/0.1.7.md)
+[Изменения 0.1.8 / Changes in 0.1.8](releases/0.1.8.md)

@@ -32,7 +32,10 @@ import PanelPin from './PanelPin.vue';
 import type { FarmView } from '../core/features/farm-journal';
 import UpdateNotice from './UpdateNotice.vue';
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import CloneFrames from './CloneFrames.vue';
 import ItemTooltip from './ItemTooltip.vue';
+import PriceSourceMarker from './PriceSourceMarker.vue';
+import { defaultPriceMarker, type PriceMarkerAppearance } from '../shared/price-marker';
 import ItemComparison from './ItemComparison.vue';
 import InfoTip from './InfoTip.vue';
 import FavoriteSearches from './FavoriteSearches.vue';
@@ -54,7 +57,7 @@ import { validPanelSize, type Lang, type Point, type Rect, type Size } from '../
 
 const i18n = new I18n({ ru: ru as Dictionary, en: en as Dictionary }, 'ru');
 const api = window.marketRitual;
-const captureProgress=ref<{kind?:'trial'|'campaign'|'chaos'|'temple';phase:string;seconds?:number;error?:string}|null>(null);
+const captureProgress=ref<{kind?:'trial'|'campaign'|'chaos'|'temple'|'relic-altar'|'clone-frames';phase:string;seconds?:number;error?:string}|null>(null);
 let captureNoticeTimer:ReturnType<typeof setTimeout>|undefined;
 onBeforeUnmount(()=>clearTimeout(captureNoticeTimer));
 const overlayTheme = ref<'ornate' | 'simple'>('ornate');
@@ -66,6 +69,8 @@ let announcedGamePid: number | undefined;
 const atlas = ref<AtlasModel | null>(null);
 const trialRooms = ref<import('../core/features/endgame').TrialRoom[]>([]);
 const trialOpen = ref(false);
+const trialLoaded = ref(false), trialScanSuggested = ref(false), trialScanPending = ref(false), trialScanError = ref('');
+let trialVisit:string|undefined;
 const trialProjectionOpen = ref(false);
 const trialMapVisible = ref(false);
 let stopTrialMapVisibility: (()=>void) | undefined;
@@ -73,6 +78,13 @@ watch([trialOpen,trialProjectionOpen],()=>{trialMapVisible.value=false;void api.
 onBeforeUnmount(()=>{stopTrialMapVisibility?.();void api.watchTrialMap?.(false);});
 const trialProjectionState = ref(initialTrialLiveState());
 const trialProjectionReadyNow = computed(() => trialProjectionReady(trialRooms.value, stage()));
+async function scanTrialMap(){
+  if(trialScanPending.value||!api.captureTrialForScanner)return;
+  trialScanPending.value=true;trialScanError.value='';
+  try{if(await api.captureTrialForScanner()){trialOpen.value=false;trialScanSuggested.value=false;}}
+  catch{trialScanError.value='trialLive.scanError';}
+  finally{trialScanPending.value=false;}
+}
 const utilityOpen = ref<'instilling'|'ritual'|'quick'|'history'|'gear'|'layouts'|'sales'|'stashSearch'|'expedition'|'temple'|null>(null);
 const inventorySeed=ref(''),craftSeed=ref(''),inventorySeedId=ref(0);
 const inventoryOpen = ref(false);
@@ -163,6 +175,10 @@ watch(() => snapshot.value?.windowState, state => {
 onBeforeUnmount(() => clearTimeout(startupTimer));
 const card = ref<DemoCard | null>(null);
 const price = ref<PriceCheckView | null>(null);
+const cloneFrames = ref<import('../core/features/clone-frames').CloneFrame[]>([]);
+const priceShowSourceValues = ref(true);
+const priceHighlightSelectedStats = ref(true);
+const priceMarkerAppearance = ref<PriceMarkerAppearance>({ ...defaultPriceMarker });
 const activePanel = ref('');
 function activateOverlayPanel(event: Event): void {
   const target = event.target;
@@ -572,7 +588,7 @@ function rememberCapturedOffer(next: PriceCheckView): void {
   if (itemTooltip) offerItemPreviews[offer.id] = itemTooltip;
 }
 
-watch(() => Boolean((updateVisible.value || startupVisible.value) && snapshot.value?.windowState.foreground || (guideVisible.value && guideEntry.value && snapshot.value?.windowState.foreground) || (farmView.value && !farmHidden.value && snapshot.value?.windowState.foreground) || (atlas.value && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (craftingOpen.value && (snapshot.value?.windowState.foreground || craftingEditing.value)) || ((trialOpen.value || chaosOpen.value) && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (templeProjection.value && snapshot.value?.windowState.foreground) || (campaignMapOpen.value && snapshot.value?.windowState.foreground && !stashFrame.value?.editable) || captureProgress.value || utilityOpen.value || inventoryOpen.value || favoritesOpen.value || stashFrame.value || marketOpen.value || price.value || card.value || (trade.value && offersPanelOpen.value) || snapshot.value?.windowState.showFrame || highlight.value),
+watch(() => Boolean((cloneFrames.value.some(frame => frame.enabled) && snapshot.value?.windowState.foreground) || (updateVisible.value || startupVisible.value) && snapshot.value?.windowState.foreground || (guideVisible.value && guideEntry.value && snapshot.value?.windowState.foreground) || (farmView.value && !farmHidden.value && snapshot.value?.windowState.foreground) || (atlas.value && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (craftingOpen.value && (snapshot.value?.windowState.foreground || craftingEditing.value)) || ((trialOpen.value || chaosOpen.value) && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (templeProjection.value && snapshot.value?.windowState.foreground) || (campaignMapOpen.value && snapshot.value?.windowState.foreground && !stashFrame.value?.editable) || captureProgress.value || utilityOpen.value || inventoryOpen.value || favoritesOpen.value || stashFrame.value || marketOpen.value || price.value || card.value || (trade.value && offersPanelOpen.value) || snapshot.value?.windowState.showFrame || highlight.value),
   visible => { void api.setContentVisible(visible); }, { immediate: true, flush: 'post' });
 onBeforeUnmount(() => { void api.setContentVisible(false); });
 
@@ -615,6 +631,17 @@ function leaveItemPreview(): void {
 onBeforeUnmount(() => { if (hoverCloseTimer) clearTimeout(hoverCloseTimer); });
 
 const hoveredTooltip = computed(() => hover.value ? price.value?.listings?.[hover.value.index]?.tooltip ?? null : null);
+const sourcePriceStats = computed(() => (price.value?.modifiers ?? []).flatMap(row => {
+  const selected = price.value?.selectedStats?.find(selection => selection.row === row.key);
+  const candidate = row.candidates.find(candidate => candidate.id === (selected?.id ?? row.preferredId))
+    ?? (row.candidates.length === 1 ? row.candidates[0] : undefined);
+  return candidate ? [candidate] : [];
+}));
+const highlightedPriceStats = computed(() => (price.value?.selectedStats ?? []).flatMap(selection => {
+  const row = price.value?.modifiers?.find(row => row.key === selection.row);
+  const candidate = row?.candidates.find(candidate => candidate.id === selection.id || candidate.alternativeIds?.includes(selection.id));
+  return candidate ? [candidate] : [];
+}));
 function closePrice(): void {
   favoritesOpen.value = false;
   if (price.value?.checkId) void api.closePrice(price.value.checkId);
@@ -628,6 +655,11 @@ function closePrice(): void {
 
 async function refreshSettings(): Promise<void> {
   const settings = await api.settings();
+  priceMarkerAppearance.value = { ...(settings.priceMarkerAppearance ?? defaultPriceMarker) };
+  const nextClones = settings.cloneFrames ?? [];
+  if (JSON.stringify(cloneFrames.value) !== JSON.stringify(nextClones)) cloneFrames.value = nextClones;
+  priceShowSourceValues.value = settings.priceShowSourceValues ?? true;
+  priceHighlightSelectedStats.value = settings.priceHighlightSelectedStats ?? true;
   chaosRules.value = settings.endgame?.chaosRules ?? '';
   riskCombinations.value=settings.endgame?.riskCombinations??[];
   overlayTheme.value = settings.overlayTheme ?? 'ornate';
@@ -660,7 +692,7 @@ onMounted(async () => {
     if(action==='temple')templeProjection.value=null;
     if (action === 'instilling' || action === 'ritual' || action === 'quick' || action === 'history' || action === 'gear' || action === 'layouts' || action === 'sales' || action === 'stashSearch' || action === 'expedition' || action === 'temple') {utilityOpen.value=action==='quick'&&utilityOpen.value==='quick'?null:action;activePanel.value=action;}
     if (action === 'chaos') chaosOpen.value = true;
-    if (action === 'trial') trialOpen.value = true;
+    if (action === 'trial') {trialLoaded.value=true;trialOpen.value=true;trialScanSuggested.value=false;}
     if (action === 'favorites') favoritesOpen.value = true;
     if (action === 'comparison') { if (comparisonEntries.value.length) openComparison(); else inventoryOpen.value = true; }
   });
@@ -690,7 +722,11 @@ onMounted(async () => {
   api.onUtility?.(name => { if(name === 'inventory') { inventoryOpen.value = true; activePanel.value = 'inventory'; } else { utilityOpen.value=name; activePanel.value=name; } });
   api.onCrafting?.(() => { craftingOpen.value = true;activePanel.value='crafting'; });
   api.onChaos?.(() => { chaosOpen.value = true; });
-  api.onTrialPlan?.(rooms => { trialProjectionOpen.value = false; trialProjectionState.value = initialTrialLiveState(); trialRooms.value = rooms; trialOpen.value = true; activePanel.value='trial'; });
+  api.onTrialPlan?.((rooms,automatic=false,instance)=>{
+    const sameVisit=automatic&&trialLoaded.value&&instance===trialVisit&&JSON.stringify(rooms)===JSON.stringify(trialRooms.value);
+    if(!sameVisit){trialProjectionOpen.value=false;trialProjectionState.value=initialTrialLiveState();trialRooms.value=rooms;}
+    trialVisit=instance;trialLoaded.value=true;trialScanSuggested.value=automatic;trialScanError.value='';trialOpen.value=true;activePanel.value='trial';
+  });
   stopTrialMapVisibility=api.onTrialMapVisibility?.(visible=>{trialMapVisible.value=visible;});
   api.onAtlasCard?.(card => { atlas.value = card; });
   api.onAreaGuide?.(view=>{if(view&&campaignMosaic.value&&campaignMosaic.value.areaId!==view.id){campaignMosaic.value=null;campaignMapOpen.value=false;}showGuide(view);});
@@ -757,12 +793,13 @@ onMounted(async () => {
       <ChaosHelper :combinations="riskCombinations" :rules="chaosRules" :language-index="guideTextIndex" :t="guideLabel" @input-focus="atlasInputFocus" />
     </section>
     <TrialProjection v-if="trialOpen && trialProjectionOpen && trialProjectionReadyNow && trialMapVisible" v-show="snapshot?.windowState.foreground && !stashFrame?.editable" :rooms="trialRooms" :state="trialProjectionState" :viewport="stage()"/>
-    <section v-if="trialOpen" v-show="snapshot?.windowState.foreground" class="card floating ornate-panel trial-overlay" data-overlay-panel="trial" :data-overlay-active="activePanel==='trial'||undefined" :style="{ left: trialPosition.x + 'px', top: trialPosition.y + 'px', ...layoutSize('trial') }" @mouseenter="api.setInteractive(true)" @mouseleave="api.setInteractive(false)">
+    <section v-if="trialLoaded" v-show="trialOpen && snapshot?.windowState.foreground" class="card floating ornate-panel trial-overlay" data-overlay-panel="trial" :data-overlay-active="activePanel==='trial'||undefined" :style="{ left: trialPosition.x + 'px', top: trialPosition.y + 'px', ...layoutSize('trial') }" @mouseenter="api.setInteractive(true)" @mouseleave="api.setInteractive(false)">
       <header :class="{ drag: !trialPinned }" @pointerdown="!trialPinned && $event.button === 0 && startDrag($event, 'trial', trialPosition)">
         <strong>{{ guideLabel('endgame.trial.title') }}</strong>
         <PanelPin :pinned="trialPinned" :label="guideLabel(trialPinned ? 'areaGuide.unpin' : 'areaGuide.pin')" @toggle="trialPinned = !trialPinned" />
         <button @pointerdown.stop @click="trialOpen = false; api.setInteractive(false)">×</button>
       </header>
+      <div v-if="trialScanSuggested && api.captureTrialForScanner" class="trial-scan-offer"><p>{{guideLabel('trialLive.scanOffer')}}</p><button type="button" :disabled="trialScanPending" @click="scanTrialMap">{{guideLabel(trialScanPending?'trialLive.scanning':'trialLive.scan')}}</button><p v-if="trialScanError" class="status warn" role="alert">{{guideLabel(trialScanError)}}</p></div>
       <TrialLive :rooms="trialRooms" :language="guideLanguage" :t="guideLabel" :projection-ready="trialProjectionReadyNow" :projection-enabled="trialProjectionOpen" @projection="trialProjectionOpen=!trialProjectionOpen" @state="trialProjectionState=$event"/>
     </section>
     <section v-if="atlas" v-show="(snapshot?.windowState.foreground || atlasEditing) && !stashFrame?.editable" class="card floating ornate-panel atlas-panel" :style="{ left: atlasPosition.x + 'px', top: atlasPosition.y + 'px', right: 'auto' }"
@@ -808,6 +845,8 @@ onMounted(async () => {
     <StashFrameOverlay v-if="stashFrame" :key="stashFrame.id" :session="stashFrame" :viewport="viewport" :t="t" @finish="api.finishStashFrame(stashFrame!.id, $event)" />
     <div v-if="snapshot?.windowState.showFrame" class="window-frame"><span>{{ t('window.framePreview') }}</span></div>
     <div v-if="highlight && !stashFrame" class="cell-frame" :style="{ left: highlight.x + 'px', top: highlight.y + 'px', width: highlight.width + 'px', height: highlight.height + 'px' }"></div>
+    <CloneFrames :frames="cloneFrames" :foreground="!!snapshot?.windowState.foreground && !stashFrame" :viewport="stage()" />
+    <PriceSourceMarker v-if="price && !price.marketSearch && !stashFrame" :marker="price.sourceMarker" :window="snapshot?.windowState" :appearance="priceMarkerAppearance" />
 
     <section v-if="marketMounted" v-show="marketOpen && !stashFrame?.editable" ref="marketEl" class="card ornate-panel floating market-panel"
       data-overlay-panel="market" :data-overlay-active="activePanel === 'market' || undefined"
@@ -931,6 +970,7 @@ onMounted(async () => {
       :class="{ 'market-item-preview': price?.marketSearch }"
       @pointerenter="keepItemPreview" @pointerleave="leaveItemPreview(); api.setInteractive(false)"
       :tooltip="hoveredTooltip" :language="lang" :character-stats="price?.characterStats"
+      :highlighted-stats="priceHighlightSelectedStats ? highlightedPriceStats : undefined" :source-stats="priceShowSourceValues ? sourcePriceStats : undefined"
       :x="hover.x"
       :y="hover.y"
       :viewport="{ width: stage().width, height: stage().height }"

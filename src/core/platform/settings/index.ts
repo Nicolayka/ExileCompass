@@ -1,4 +1,6 @@
+import { validCloneFrames, type CloneFrame } from '../../features/clone-frames';
 import { validNotificationAsset, validNotificationSound } from '../../../shared/notification-sound';
+import { defaultPriceMarker, validPriceMarker, type PriceMarkerAppearance } from '../../../shared/price-marker';
 import type { NotificationAudio } from '../../../shared/notification-sound';
 import { defaultEndgame, validEndgame, type EndgameSettings } from '../../features/endgame';
 import { emptyCharacterStats, validCharacterStats, type CharacterStats } from '../../features/price-check/requirements';
@@ -26,6 +28,7 @@ import { defaultAreaGuide, validAreaGuide, type AreaGuideSettings } from '../../
 import { defaultFarmSettings, validFarmSettings, type FarmSettings } from '../../features/farm-journal';
 
 export type Settings = {
+  cloneFrames: CloneFrame[];
   moduleHotkeys: ModuleHotkeys;
   endgame: EndgameSettings;
   farm: FarmSettings;
@@ -69,7 +72,7 @@ export type Settings = {
   /** Якорь сетки тайника в долях окна игры. Появляет рамку ячейки; без него подсветка не рисуется. */
   stashAnchor: { originX: number; originY: number; cellWidth: number; cellHeight: number } | null;
   stashTabs: StashTabProfile[];
-  priceCheck: { enabled: boolean; placement: 'center' | 'cursor'; maxListings: number; status: 'any' | 'online' | 'onlineleague' };
+  priceCheck: { enabled: boolean; placement: 'center' | 'cursor'; maxListings: number; status: 'any' | 'online' | 'onlineleague'; marker: PriceMarkerAppearance; showSourceValues: boolean; highlightSelectedStats: boolean };
   /** Позиции панелей внутри оверлея: игрок держит окно игры сбоку и ставит панели рядом. */
   panels: Record<string, PanelPlacement>;
   overlayHotkeys: {
@@ -89,6 +92,7 @@ export type Settings = {
 export function defaultSettings(): Settings {
   return {
     version: SETTINGS_VERSION,
+    cloneFrames: [],
     moduleHotkeys: { ...moduleHotkeyDefaults },
     uiLanguage: 'auto',
     launchWithGame: false,
@@ -114,7 +118,7 @@ export function defaultSettings(): Settings {
     showWindowFrame: false,
     stashAnchor: null,
     stashTabs: [],
-    priceCheck: { enabled: true, placement: 'center', maxListings: 10, status: 'online' },
+    priceCheck: { enabled: true, placement: 'center', maxListings: 10, status: 'online', showSourceValues: true, highlightSelectedStats: true, marker: { ...defaultPriceMarker } },
     panels: {},
     overlayHotkeys: {
       openSettings: 'Shift+Space',
@@ -178,6 +182,8 @@ export function mergeSettings(raw: unknown, base: Settings = defaultSettings()):
   const settings: Settings = structuredClone(base);
   if (source.overlayTheme === 'ornate' || source.overlayTheme === 'simple') settings.overlayTheme = source.overlayTheme;
   if (Number.isInteger(source.windowOpacity) && Number(source.windowOpacity) >= 30 && Number(source.windowOpacity) <= 100) settings.windowOpacity = Number(source.windowOpacity);
+  if (validCloneFrames(source.cloneFrames)) settings.cloneFrames = structuredClone(source.cloneFrames);
+  else if (source.cloneFrames !== undefined) problems.push('cloneFrames: invalid frames');
   if (validEndgame(source.endgame)) settings.endgame = source.endgame;
   if (validFarmSettings(source.farm)) settings.farm = { ...source.farm };
   if (validAreaGuide(source.areaGuide)) settings.areaGuide = { ...source.areaGuide };
@@ -282,6 +288,12 @@ export function mergeSettings(raw: unknown, base: Settings = defaultSettings()):
   else if (priceCheck?.status !== undefined) problems.push('priceCheck.status: допустимы any, online, onlineleague');
   if (priceCheck?.placement === 'center' || priceCheck?.placement === 'cursor') settings.priceCheck.placement = priceCheck.placement;
   else if (priceCheck?.placement !== undefined) problems.push('priceCheck.placement: center/cursor');
+  if (typeof priceCheck?.highlightSelectedStats === 'boolean') settings.priceCheck.highlightSelectedStats = priceCheck.highlightSelectedStats;
+  else if (priceCheck?.highlightSelectedStats !== undefined) problems.push('priceCheck.highlightSelectedStats: expected boolean');
+  if (typeof priceCheck?.showSourceValues === 'boolean') settings.priceCheck.showSourceValues = priceCheck.showSourceValues;
+  else if (priceCheck?.showSourceValues !== undefined) problems.push('priceCheck.showSourceValues: expected boolean');
+  if (validPriceMarker(priceCheck?.marker)) settings.priceCheck.marker = { ...priceCheck.marker };
+  else if (priceCheck?.marker !== undefined) problems.push('priceCheck.marker: invalid color/shape');
 
   const anchor = source.stashAnchor as Record<string, unknown> | null | undefined;
   if (anchor === null) {

@@ -8,10 +8,11 @@ import TrialFloorScanner from './TrialFloorScanner.vue';
 import TrialRoomEffects from './TrialRoomEffects.vue';
 import { sekhemaCatalog, sekhemaEntry, sekhemaText } from '../core/features/sekhema-catalog';
 import type { Lang } from '../shared/types';
+import type { TrialScanImage } from '../shared/ipc';
 import { computed, ref } from 'vue';
 import { predecessors, trialRoute, type EndgameSettings, type TrialRoom } from '../core/features/endgame';
 
-const props = withDefaults(defineProps<{ section?: string; language?: Lang; t: (key: string, vars?: Record<string, string | number>) => string }>(), { section: 'endgame', language: 'ru' });
+const props = withDefaults(defineProps<{ section?: string; language?: Lang; t: (key: string, vars?: Record<string, string | number>) => string; initialTrialCapture?:TrialScanImage }>(), { section: 'endgame', language: 'ru' });
 const roomTypes = sekhemaCatalog.filter(entry => entry.category === 'room');
 const roomName = (room: TrialRoom) => room.name || (room.typeId && sekhemaEntry(room.typeId) ? sekhemaText(sekhemaEntry(room.typeId)!, props.language).name : '');
 const windowApi = window.marketRitual;
@@ -57,12 +58,12 @@ function removeRoom(room: TrialRoom) {
     </div>
   </details>
 <div v-show="section === 'sekhema'" class="sekhema-tools">
-      <section class="settings-single-group">
-        <h2>{{ t('endgame.trial.title') }}</h2>
+      <details class="settings-group">
+        <summary>{{ t('endgame.trial.title') }}</summary>
         <div class="campaign-settings-body">
           <label class="check"><input v-model="model.trialAutoOpen" type="checkbox" />{{t('endgame.trial.autoOpen')}}</label>
           <p class="muted">{{t('endgame.trial.autoOpenHelp')}}</p>
-          <TrialFloorScanner v-model:capture-area="model.trialCaptureArea" v-model:calibration="model.trialCalibration" :t="t" :has-plan="model.trialRooms.length > 0"
+          <TrialFloorScanner data-module-section="trial-scan" v-model:capture-area="model.trialCaptureArea" v-model:calibration="model.trialCalibration" :t="t" :has-plan="model.trialRooms.length > 0" :initial-capture="initialTrialCapture"
             @apply="model.trialRooms = $event; destination = undefined" />
           <button :disabled="!model.trialRooms.length || plan?.invalidRoom !== undefined" @click="windowApi.showTrialPlan?.(JSON.parse(JSON.stringify(model.trialRooms)))">{{ t('trialLive.open') }}</button>
           <p class="muted">{{ t('endgame.trial.help') }}</p>
@@ -91,12 +92,15 @@ function removeRoom(room: TrialRoom) {
           </div>
           <p v-else-if="plan" class="status warning" role="status">{{ t('endgame.trial.unreachable') }}</p>
         </div>
-      </section>
-      <section class="settings-single-group">
-        <h2>{{ t('relics.title') }}</h2>
+      </details>
+      <details class="settings-group">
+        <summary>{{ t('relics.title') }}</summary>
+        <div class="settings-group-body relics-settings-list">
+        <RelicPacking v-model:altar-profile="model.relicAltarProfile" v-model:board="model.relicBoard" v-model:relics="relics" v-model:sets="sets" :t="t" :language="language"/>
         <div data-module-section="relics"><SekhemaRelics v-model="relics" :t="t" /></div>
-        <div class="campaign-settings-body"><RelicSets v-model="sets" :relics="relics" :t="t" /><RelicPacking v-model:board="model.relicBoard" v-model:relics="relics" v-model:sets="sets" :t="t"/></div>
-      </section>
+        <div class="campaign-settings-body"><RelicSets v-model="sets" :relics="relics" :t="t" /></div>
+        </div>
+      </details>
   </div>
 <section v-show="section === 'chaos'" class="settings-single-group">
     <div class="campaign-settings-body">
@@ -114,6 +118,7 @@ function removeRoom(room: TrialRoom) {
 
 <style scoped>
 .sekhema-tools { display:grid;gap:8px;min-width:0; }
+.relics-settings-list { display:grid;gap:8px;padding:8px 12px 12px 18px;min-width:0; }
 .waystone-settings textarea { width: 100%; resize: vertical; font: inherit; color: inherit; background: #10151b; border: 1px solid #394554; padding: 6px; border-radius: 4px; }
 .trial-room { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; border: 1px solid #394554; margin: 0 0 6px; }
 .trial-room label { flex: 1 1 64px; margin: 0; }

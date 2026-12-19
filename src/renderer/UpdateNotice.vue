@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import type { UpdateState } from '../core/features/updates/github-releases';
+import { PROJECT_PAGE, type UpdateState } from '../core/features/updates/github-releases';
 const props = defineProps<{ compact?: boolean; overlay?: boolean; t: (key: string, vars?: Record<string, string | number>) => string }>();
 const emit = defineEmits<{ visibility: [visible: boolean] }>();
 const api = window.marketRitual;
-const state = ref<UpdateState | null>(null), checking = ref(false), openError = ref(false);
+const state = ref<UpdateState | null>(null), checking = ref(false), openError = ref('');
 const dismissed = ref(''); let alive = true;
 const visible = computed(() => !props.compact || state.value?.status === 'available' && dismissed.value !== state.value.latestVersion);
 watch(visible, value => { emit('visibility', value); if (!value && props.overlay) void api.setInteractive(false); }, { immediate: true });
@@ -15,7 +15,12 @@ async function check(): Promise<void> {
   catch { state.value = { status:'error', currentVersion:state.value?.currentVersion ?? '' }; }
   finally { checking.value = false; }
 }
-async function download(): Promise<void> { openError.value = false; try { await api.openUpdate(); } catch { openError.value = true; } }
+async function download(): Promise<void> { openError.value = ''; try { await api.openUpdate(); } catch { openError.value = props.t('updates.openFailed'); } }
+async function openProject():Promise<void>{
+  openError.value='';
+  try{if(!api.openProject)throw Error('Project link unavailable');await api.openProject();}
+  catch{openError.value=props.t('about.openExternalFailed',{url:PROJECT_PAGE});}
+}
 onMounted(async () => {
   if (!api.updates) return;
   api.onUpdateAvailable?.(next => { if (alive) state.value = next; });
@@ -31,8 +36,9 @@ onBeforeUnmount(() => { alive = false; emit('visibility', false); if (props.over
     <div class="buttons update-actions">
       <button v-if="state?.status === 'available'" @click="download">{{ t('updates.download') }}</button>
       <button v-if="!compact" :disabled="checking" @click="check">{{ t('updates.check') }}</button>
-      <button v-else @click="dismissed = state?.latestVersion ?? ''">{{ t('updates.later') }}</button>
+      <button v-if="!compact && state?.status !== 'available'" type="button" @click="openProject">{{t('updates.project')}}</button>
+      <button v-if="compact" @click="dismissed = state?.latestVersion ?? ''">{{ t('updates.later') }}</button>
     </div>
-    <p v-if="openError" class="status warn">{{ t('updates.openFailed') }}</p>
+    <p v-if="openError" class="status warn">{{ openError }}</p>
   </section>
 </template>

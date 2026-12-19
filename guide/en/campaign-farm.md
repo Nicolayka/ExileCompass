@@ -28,4 +28,25 @@ To contribute, manually share samples in the [pinned issue](https://github.com/N
 
 ## Screenshots
 
-[![История забегов / Run history](../../assets/readme/gallery-farm-017.png)](../../assets/readme/gallery-farm-017.png)
+[![Run history](../../assets/readme/en/gallery-farm-018.png)](../../assets/readme/en/gallery-farm-018.png)
+
+
+## Campaign map catalogue
+
+Under Campaign → Campaign map catalogue, choose Install from folder and select a folder containing prepared maps. Use Update catalogue to check for new maps. If online loading is temporarily unavailable, install the catalogue from your computer. The prepared set contains 331 map variants for 80 PoE 2 areas.
+
+The overlay switches between the catalogue and your maps. Area selection follows the game area ID; match generation variants manually using landmarks. Child buttons open the next parts; breadcrumbs return to earlier selections. Rotation, mirroring, zoom and opacity remain available. Pinning leaves a click-through drawing. Selection matches sample collection: choose an act, then one of its locations. Interludes have separate chapter entries and readable area names rather than internal IDs.
+
+Export catalogue saves your own map to a separate folder with all markers and their positions intact. You can also continue importing and exporting individual maps.
+
+The overlay checks maps before installation. If an update is incomplete or damaged, the previous catalogue stays available. Downloaded maps work offline.
+
+
+
+GitHub · Map samples opens the pinned GitHub issue; Discord opens the community invitation. If launching the browser fails, the error shows the selected link’s actual address.
+
+Campaign layouts uses a compact side toolbar for the catalogue, saved maps, location picker, information and legend. Rotation, mirroring, zoom and opacity sit below the drawing. Help, dataset details and the legend stay hidden until clicked; the legend covers Exile-UI symbols or custom map markers in both Russian and English. The title follows the selected location. Pinning removes controls without leaving empty space.
+
+Act-Decoder displays prepared examples and multipart layouts selected manually using landmarks, rather than drawing new geometry as the player moves. Our overlay opens a unique variant automatically and remembers explicit choices per area and dataset revision during the session. It does not guess among multiple candidates. Capturing your own minimap remains a separate tool. [Act-Decoder documentation](https://github.com/Lailloken/Exile-UI/wiki/Act%E2%80%90Decoder).
+
+Variant navigation separates Selected path from Continuations (or Available variants before selection). Full numbers use dots: 1 → 1.1 → 1.1.1. A gold outline marks the current layout; hover labels distinguish returning to an ancestor from opening a continuation. All variants resets the path to the root list. The side panel expands only when variant navigation is present.

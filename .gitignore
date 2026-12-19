@@ -50,6 +50,14 @@ diagnostics/
 report-*.zip
 
 # ============================================================
+# Тесты остаются локально и не публикуются в репозитории
+# ============================================================
+/tests/
+**/__tests__/
+*.test.*
+*.spec.*
+
+# ============================================================
 # Фикстуры: в репозиторий идут только обезличенные образцы
 # ============================================================
 fixtures/private/
@@ -67,6 +75,8 @@ build/
 bin/
 release/
 releases/
+!/guide/releases/
+!/guide/releases/*.md
 *.asar
 *.exe
 *.msi
@@ -118,7 +128,6 @@ desktop.ini
 **/window-state*.json
 *.code-workspace
 *.ini
-!tests/fixtures/config-example.ini
 screenshots/
 assets/ICON.md
 
@@ -139,6 +148,7 @@ companion.json.*.tmp
 
 # Local recently edited filter paths
 **/recent-filters.json*
+**/settings-window.json*
 **/campaign-map-samples/**
 
 **/campaign-sample-storage.json

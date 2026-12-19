@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
-const props = defineProps<{ text: string; label: string; warning?: boolean }>();
+const props = defineProps<{ text: string; label: string; warning?: boolean; clickOnly?: boolean }>();
 const id = useId();
 const trigger = ref<HTMLButtonElement | null>(null), popup = ref<HTMLElement | null>(null);
 const open = ref(false), pinned = ref(false), ready = ref(false);
@@ -27,13 +27,13 @@ function outside(event: Event): void {
 }
 function keydown(event: KeyboardEvent): void { if (open.value && event.key === 'Escape') { close(); event.stopPropagation(); } }
 watch([open, () => props.text], () => { if (open.value) void place(); });
-onMounted(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keydown); window.addEventListener('resize', place); document.addEventListener('scroll', place, true); });
-onBeforeUnmount(() => { cancelClose(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown); window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true); });
+onMounted(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', keydown, true); window.addEventListener('resize', place); document.addEventListener('scroll', place, true); });
+onBeforeUnmount(() => { cancelClose(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', keydown, true); window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true); });
 </script>
 
 <template>
   <span class="info-tip">
-    <button ref="trigger" type="button" class="info-tip-button" :class="{ 'info-tip-warning': warning }" :aria-label="label" :aria-expanded="open" :aria-describedby="open ? id : undefined" @mouseenter="show" @mouseleave="leave" @focus="show" @blur="leave" @click.stop="toggle">i</button>
+    <button ref="trigger" type="button" class="info-tip-button" :class="{ 'info-tip-warning': warning }" :aria-label="label" :aria-expanded="open" :aria-describedby="open ? id : undefined" @mouseenter="!clickOnly && show()" @mouseleave="leave" @focus="!clickOnly && show()" @blur="leave" @click.stop="toggle">i</button>
     <Teleport to="body">
       <div v-if="open" :id="id" ref="popup" role="tooltip" class="info-popover ornate-panel" :style="{ ...position, visibility: ready ? 'visible' : 'hidden' }" @mouseenter="cancelClose" @mouseleave="leave"><slot>{{ text }}</slot></div>
     </Teleport>

@@ -7,6 +7,7 @@ import { Window } from 'happy-dom';
 const [english, russian] = process.argv.slice(2);
 if (!english || !russian) throw new Error('Provide saved EN and RU source pages');
 const sources = [english, russian].map(file => fs.readFileSync(file, 'utf8'));
+const pledgeLabels = JSON.parse(fs.readFileSync(new URL('../data/sekhema-pledge-labels.json', import.meta.url), 'utf8')).entries;
 const text = el => {
   const copy = el.cloneNode(true);
   copy.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
@@ -35,9 +36,10 @@ for (const [section, category] of [['Boon', 'boon'], ['Affliction', 'affliction'
     const major = en[i].children[0]?.textContent.startsWith('Major') ?? false;
     let id = `${category}:${slug(name)}`;
     if (entries.some(entry=>entry.id===id)) id += '-variant-' + createHash('sha256').update(descriptions[0]).digest('hex').slice(0,8);
+    const labels = category === 'pledge' ? pledgeLabels[name] : undefined;
     entries.push({ id, category, major,
-      en: { name, description: descriptions[0] },
-      ru: { name: ru[i].firstChild.textContent.trim(), description: descriptions[1] } });
+      en: labels?.en ?? { name, description: descriptions[0] },
+      ru: labels?.ru ?? { name: ru[i].firstChild.textContent.trim(), description: descriptions[1] } });
   }
 }
 const basicNames = ['Испытание песочных часов', 'Испытание ритуала', 'Испытание чаши', 'Испытание побега', 'Испытание рукавицы'];

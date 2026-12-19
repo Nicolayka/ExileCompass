@@ -4,7 +4,7 @@ import { version } from '../../../package.json';
 import { native, messages, send } from './transport';
 export { clipboard, ClipboardItem } from './clipboard';
 type Rect = { x: number; y: number; width: number; height: number };
-type WindowState = { bounds: Rect; visible: boolean; focused: boolean; minimized: boolean };
+type WindowState = { bounds: Rect; visible: boolean; focused: boolean; minimized: boolean; maximized:boolean };
 const bootstrap = native<{ userData: string; documents: string | null; appRoot: string; locale: string; packaged: boolean }>('bootstrap');
 let quitting = false;
 class Application extends EventEmitter {
@@ -53,6 +53,7 @@ export class BrowserWindow extends EventEmitter {
   isVisible() { return this.call('state').visible; }
   isFocused() { return this.call('state').focused; }
   isMinimized() { return this.call('state').minimized; }
+  isMaximized() { return this.call('state').maximized; }
   isDestroyed() { return this.destroyed; }
   show() { this.call('show'); }
   showInactive() { this.call('showInactive'); }
@@ -72,7 +73,7 @@ export class BrowserWindow extends EventEmitter {
     if (!this.webContents.loading) return;
     this.webContents.loading = false; this.webContents.emit('did-finish-load'); this.emit('ready-to-show');
   }
-  closed() { this.destroyed = true; ready.delete(this.label); windows.delete(this.label); this.emit('closed'); }
+  closed() { this.emit('close'); this.destroyed = true; ready.delete(this.label); windows.delete(this.label); this.emit('closed'); }
 }
 messages.on('window-event', ({ label, event }) => {
   const window = windows.get(label);

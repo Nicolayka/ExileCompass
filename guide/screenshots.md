@@ -2,31 +2,72 @@
 
 [Главная / Home](../README.md) · [Руководства / Guides](README.md)
 
-Нажмите изображение для полного размера. Снимки 0.1.7 используют демонстрационные данные реальных компонентов приложения. / Click to view full size. Version 0.1.7 images show actual app components with demonstration data.
+[Русский](#русский) · [English](#english)
+
+## Русский
+
+Снимки версии 0.1.8: русский интерфейс и обезличенные демонстрационные данные реальных компонентов оверлея. Нажмите на изображение для полного размера.
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="../assets/readme/gallery-comparison-017.png"><img src="../assets/readme/gallery-comparison-017.png" width="360" height="270" alt="Сравнение: компактные колонки / Compact comparison"></a><br>Сравнение: компактные колонки / Compact comparison</td>
-<td align="center" width="50%"><a href="../assets/readme/gallery-price-017.png"><img src="../assets/readme/gallery-price-017.png" width="360" height="270" alt="Прайс-чек: объединённые свойства / Aggregated item properties"></a><br>Прайс-чек: объединённые свойства / Aggregated item properties</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-price-result-018.png"><img src="../assets/readme/ru/gallery-price-result-018.png" width="360" height="270" alt="Прайс-чек: сравнение значений"></a><br>Прайс-чек: сравнение значений</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-campaign-018.png"><img src="../assets/readme/ru/gallery-campaign-018.png" width="360" height="270" alt="Каталог карт кампании"></a><br>Каталог карт кампании</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="../assets/readme/gallery-quest-017.png"><img src="../assets/readme/gallery-quest-017.png" width="360" height="270" alt="Предметы заданий: куда и кому / Quest destinations"></a><br>Предметы заданий: куда и кому / Quest destinations</td>
-<td align="center" width="50%"><a href="../assets/readme/gallery-trade-017.png"><img src="../assets/readme/gallery-trade-017.png" width="360" height="270" alt="Переписка внутри сделки / Trade conversations"></a><br>Переписка внутри сделки / Trade conversations</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-trade-018.png"><img src="../assets/readme/ru/gallery-trade-018.png" width="360" height="270" alt="Торговля и переписка"></a><br>Торговля и переписка</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-comparison-018.png"><img src="../assets/readme/ru/gallery-comparison-018.png" width="360" height="270" alt="Сравнение предметов"></a><br>Сравнение предметов</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="../assets/readme/gallery-filter-017.png"><img src="../assets/readme/gallery-filter-017.png" width="360" height="270" alt="Пересечения правил фильтра / Filter rule overlaps"></a><br>Пересечения правил фильтра / Filter rule overlaps</td>
-<td align="center" width="50%"><a href="../assets/readme/gallery-temple-017.png"><img src="../assets/readme/gallery-temple-017.png" width="360" height="270" alt="Планировщик храма / Temple planner"></a><br>Планировщик храма / Temple planner</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-quest-018.png"><img src="../assets/readme/ru/gallery-quest-018.png" width="360" height="270" alt="Предметы заданий"></a><br>Предметы заданий</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-filter-018.png"><img src="../assets/readme/ru/gallery-filter-018.png" width="360" height="270" alt="Проверка фильтра добычи"></a><br>Проверка фильтра добычи</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="../assets/readme/gallery-farm-017.png"><img src="../assets/readme/gallery-farm-017.png" width="360" height="270" alt="История забегов / Run history"></a><br>История забегов / Run history</td>
-<td align="center" width="50%"><a href="../assets/readme/gallery-settings-017.png"><img src="../assets/readme/gallery-settings-017.png" width="360" height="270" alt="Поиск горячих клавиш / Hotkey search"></a><br>Поиск горячих клавиш / Hotkey search</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-temple-018.png"><img src="../assets/readme/ru/gallery-temple-018.png" width="360" height="270" alt="Планировщик храма"></a><br>Планировщик храма</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-farm-018.png"><img src="../assets/readme/ru/gallery-farm-018.png" width="360" height="270" alt="Дневник забегов"></a><br>Дневник забегов</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="../assets/readme/gallery-market.png"><img src="../assets/readme/gallery-market.png" width="360" height="270" alt="Поиск предметов / Item search"></a><br>Поиск предметов / Item search</td>
-<td align="center" width="50%"><a href="../assets/readme/gallery-atlas.png"><img src="../assets/readme/gallery-atlas.png" width="360" height="270" alt="Карты Атласа / Atlas maps"></a><br>Карты Атласа / Atlas maps</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-sekhema-018.png"><img src="../assets/readme/ru/gallery-sekhema-018.png" width="360" height="270" alt="Планировщик Сехем"></a><br>Планировщик Сехем</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-settings-018.png"><img src="../assets/readme/ru/gallery-settings-018.png" width="360" height="270" alt="Горячие клавиши"></a><br>Горячие клавиши</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="../assets/readme/gallery-chaos.png"><img src="../assets/readme/gallery-chaos.png" width="360" height="270" alt="Испытание Хаоса / Trial of Chaos"></a><br>Испытание Хаоса / Trial of Chaos</td>
-<td align="center" width="50%"><a href="../assets/readme/gallery-sekhema-016.png"><img src="../assets/readme/gallery-sekhema-016.png" width="360" height="270" alt="Испытание Сехем / Trial of the Sekhemas"></a><br>Испытание Сехем / Trial of the Sekhemas</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-overlay-018.png"><img src="../assets/readme/ru/gallery-overlay-018.png" width="360" height="270" alt="Окно игры и умения"></a><br>Окно игры и умения</td>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-about-018.png"><img src="../assets/readme/ru/gallery-about-018.png" width="360" height="270" alt="Обновления и сообщество"></a><br>Обновления и сообщество</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/ru/gallery-price-018.png"><img src="../assets/readme/ru/gallery-price-018.png" width="360" height="270" alt="Выбор свойств для поиска"></a><br>Выбор свойств для поиска</td>
+</tr>
+</table>
+
+## English
+
+Version 0.1.8 screenshots use English UI and anonymised demonstration data in real overlay components. Click an image to view it at full size.
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-price-result-018.png"><img src="../assets/readme/en/gallery-price-result-018.png" width="360" height="270" alt="Price-check value comparison"></a><br>Price-check value comparison</td>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-campaign-018.png"><img src="../assets/readme/en/gallery-campaign-018.png" width="360" height="270" alt="Campaign map catalogue"></a><br>Campaign map catalogue</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-trade-018.png"><img src="../assets/readme/en/gallery-trade-018.png" width="360" height="270" alt="Trading and conversations"></a><br>Trading and conversations</td>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-comparison-018.png"><img src="../assets/readme/en/gallery-comparison-018.png" width="360" height="270" alt="Item comparison"></a><br>Item comparison</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-quest-018.png"><img src="../assets/readme/en/gallery-quest-018.png" width="360" height="270" alt="Quest item guidance"></a><br>Quest item guidance</td>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-filter-018.png"><img src="../assets/readme/en/gallery-filter-018.png" width="360" height="270" alt="Loot filter review"></a><br>Loot filter review</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-temple-018.png"><img src="../assets/readme/en/gallery-temple-018.png" width="360" height="270" alt="Temple planner"></a><br>Temple planner</td>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-farm-018.png"><img src="../assets/readme/en/gallery-farm-018.png" width="360" height="270" alt="Run journal"></a><br>Run journal</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-sekhema-018.png"><img src="../assets/readme/en/gallery-sekhema-018.png" width="360" height="270" alt="Sekhema planner"></a><br>Sekhema planner</td>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-settings-018.png"><img src="../assets/readme/en/gallery-settings-018.png" width="360" height="270" alt="Hotkeys"></a><br>Hotkeys</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-overlay-018.png"><img src="../assets/readme/en/gallery-overlay-018.png" width="360" height="270" alt="Game window and skills"></a><br>Game window and skills</td>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-about-018.png"><img src="../assets/readme/en/gallery-about-018.png" width="360" height="270" alt="Updates and community"></a><br>Updates and community</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="../assets/readme/en/gallery-price-018.png"><img src="../assets/readme/en/gallery-price-018.png" width="360" height="270" alt="Search modifier selection"></a><br>Search modifier selection</td>
 </tr>
 </table>

@@ -1,4 +1,5 @@
 import {validTrialCaptureArea,type TrialCaptureArea} from './trial-capture-area';
+import { validRelicAltarProfile, type RelicAltarProfile } from './relic-altar-scan';
 import { validSekhemaSelection, sekhemaScores } from './sekhema-catalog';
 import { validRiskCombinations, type RiskCombination } from './risk-combinations';
 import { validRelicBoard, type RelicBoard } from './relic-packing';
@@ -10,7 +11,7 @@ import type { ParsedItem } from './price-check/item-parser';
 import { validFloorCalibration, type FloorCalibration } from './trial-scan';
 
 export type TrialRoom = { id: number; from: string; name: string; risk: number; reward: number; blocked: boolean; typeId?: string; effects?: string[]; position?: {x:number;y:number}; projection?: {x:number;y:number;aspect:number;radius?:number} };
-export type EndgameSettings = { trialAutoOpen?:boolean; trialCaptureArea?:TrialCaptureArea; relicBoard?:RelicBoard; riskCombinations?: RiskCombination[]; waystoneRules: string; trialRooms: TrialRoom[]; trialCalibration?: FloorCalibration; relics?: SavedRelic[]; atlasEnabled?: boolean; relicSets?: RelicSet[]; chaosRules?: string; instillingOwned?: Record<string,number> };
+export type EndgameSettings = { relicAltarProfile?:RelicAltarProfile; trialAutoOpen?:boolean; trialCaptureArea?:TrialCaptureArea; relicBoard?:RelicBoard; riskCombinations?: RiskCombination[]; waystoneRules: string; trialRooms: TrialRoom[]; trialCalibration?: FloorCalibration; relics?: SavedRelic[]; atlasEnabled?: boolean; relicSets?: RelicSet[]; chaosRules?: string; instillingOwned?: Record<string,number> };
 
 export const defaultEndgame = (): EndgameSettings => ({ waystoneRules: '', trialRooms: [] });
 
@@ -20,6 +21,7 @@ export function predecessors(room: TrialRoom): number[] {
 
 export function validEndgame(value: unknown): value is EndgameSettings {
   if (!value || typeof value !== 'object') return false;
+  if ((value as EndgameSettings).relicAltarProfile !== undefined && !validRelicAltarProfile((value as EndgameSettings).relicAltarProfile)) return false;
   if((value as EndgameSettings).trialAutoOpen!==undefined&&typeof (value as EndgameSettings).trialAutoOpen!=='boolean')return false;
   if((value as EndgameSettings).trialCaptureArea!==undefined&&!validTrialCaptureArea((value as EndgameSettings).trialCaptureArea))return false;
   if ((value as EndgameSettings).riskCombinations !== undefined && !validRiskCombinations((value as EndgameSettings).riskCombinations)) return false;

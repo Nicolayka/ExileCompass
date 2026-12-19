@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod external_links;
 mod game_startup;
 mod native;
 mod pipe;
@@ -310,10 +311,10 @@ fn window_operation(app: &tauri::AppHandle, args: &Value) -> Result<Value, Strin
         "load" | "state" => {}
         _ => return Err("Unknown window operation".into()),
     }
-    let p = window.inner_position().map_err(|e| e.to_string())?;
+    let p = window.outer_position().map_err(|e| e.to_string())?;
     let s = window.inner_size().map_err(|e| e.to_string())?;
     Ok(
-        json!({"bounds":{"x":p.x as f64/scale,"y":p.y as f64/scale,"width":s.width as f64/scale,"height":s.height as f64/scale},"visible":window.is_visible().unwrap_or(false),"focused":window.is_focused().unwrap_or(false),"minimized":window.is_minimized().unwrap_or(false)}),
+        json!({"bounds":{"x":p.x as f64/scale,"y":p.y as f64/scale,"width":s.width as f64/scale,"height":s.height as f64/scale},"visible":window.is_visible().unwrap_or(false),"focused":window.is_focused().unwrap_or(false),"minimized":window.is_minimized().unwrap_or(false),"maximized":window.is_maximized().unwrap_or(false)}),
     )
 }
 fn dispatch(app: &tauri::AppHandle, request: Value) -> Result<Value, String> {
@@ -414,17 +415,6 @@ fn dispatch(app: &tauri::AppHandle, request: Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "support" => {
-            if !matches!(
-                args["url"].as_str(),
-                Some(
-                    "https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2"
-                        | "https://github.com/KenSnyderCode/Path-of-Filter"
-                        | "https://discord.gg/9kdv7sntmn"
-                        | "https://github.com/Nicolayka/Exile-Compass/releases/latest"
-                )
-            ) {
-                return Err("Unknown support URL".into());
-            }
             native::open_external(args["url"].as_str().ok_or("Missing URL")?)?;
             Ok(Value::Null)
         }
@@ -640,12 +630,14 @@ fn main() {
                     }
                     window_event(app, window.label(), if *focused { "focus" } else { "blur" });
                 }
+                tauri::WindowEvent::Moved(_) => window_event(app, window.label(), "move"),
+                tauri::WindowEvent::Resized(_) => window_event(app, window.label(), "resize"),
                 _ => {}
             }
         })
         .setup(|app| {
             if let Some(window) = app.get_webview_window("settings") {
-                window.set_title(&format!("Exile Compass | v. {}", app.package_info().version))?;
+                window.set_title("Exile Compass")?;
             }
             use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
             use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};

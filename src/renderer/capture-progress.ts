@@ -1,6 +1,8 @@
-export function captureProgressKey(state:{kind?:'trial'|'campaign'|'chaos'|'temple';phase:string;error?:string}):string {
+export function captureProgressKey(state:{kind?:'trial'|'campaign'|'chaos'|'temple'|'relic-altar'|'clone-frames';phase:string;error?:string}):string {
  const phase=['countdown','reading','done','error','cancelled'].includes(state.phase)?state.phase:'error';
+ if(state.kind==='clone-frames')return 'cloneFrames.progress.'+phase;
  if(state.kind==='temple')return 'temple.progress.'+phase;
+ if(state.kind==='relic-altar')return 'relicAltar.progress.'+phase;
  if(state.kind==='chaos')return 'chaos.progress.'+phase;
  if(state.kind==='campaign')return 'campaignSamples.progress.'+phase;
  if(state.kind==='trial')return 'endgame.scan.progress.'+phase;

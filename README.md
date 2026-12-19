@@ -6,7 +6,7 @@
   <a href="https://github.com/Nicolayka/Exile-Compass/actions/workflows/ci.yml"><img src="https://github.com/Nicolayka/Exile-Compass/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI Windows"></a>
   <img src="https://img.shields.io/badge/OS-Windows_x64_%7C_x86-0078D4" alt="Windows x64 and x86">
   <img src="https://img.shields.io/badge/Game-Path_of_Exile_2-b69a62" alt="Path of Exile 2">
-  <img src="https://img.shields.io/badge/Development-0.1.7-35b8ba" alt="Development version 0.1.7">
+  <img src="https://img.shields.io/badge/Development-0.1.8-35b8ba" alt="Development version 0.1.8">
   <img src="https://img.shields.io/badge/Tauri_%2B_Vue-2_%7C_3-42b883" alt="Tauri 2 and Vue 3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license"></a>
   <a href="https://discord.gg/9kdv7sntmn"><img src="https://img.shields.io/badge/Discord-Community-5865F2" alt="Discord community"></a>
@@ -33,6 +33,19 @@
 
 Схемы всех генераций кампании пока в разработке. Опыт, валюта и убийства не считываются автоматически. Источники и ограничения описаны в руководствах.
 
+<table>
+<tr>
+<td align="center" width="50%"><a href="assets/readme/ru/gallery-price-result-018.png"><img src="assets/readme/ru/gallery-price-result-018.png" width="360" height="270" alt="Прайс-чек: сравнение значений"></a><br>Прайс-чек: сравнение значений</td>
+<td align="center" width="50%"><a href="assets/readme/ru/gallery-campaign-018.png"><img src="assets/readme/ru/gallery-campaign-018.png" width="360" height="270" alt="Каталог карт кампании"></a><br>Каталог карт кампании</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="assets/readme/ru/gallery-trade-018.png"><img src="assets/readme/ru/gallery-trade-018.png" width="360" height="270" alt="Торговля и переписка"></a><br>Торговля и переписка</td>
+<td align="center" width="50%"><a href="assets/readme/ru/gallery-about-018.png"><img src="assets/readme/ru/gallery-about-018.png" width="360" height="270" alt="Обновления и сообщество"></a><br>Обновления и сообщество</td>
+</tr>
+</table>
+
+[Все скриншоты →](guide/screenshots.md#русский)
+
 ## English
 
 **Exile Compass** (formerly **MarketRitual**) is a free **Path of Exile 2** overlay for Windows x64 and x86. Trading, equipment, campaign and endgame tools in one companion, with Russian and English UI, custom hotkeys, movable and pinned windows, and two themes.
@@ -50,21 +63,23 @@
 
 A complete verified campaign layout catalogue is still in development. Experience, currency and kills are not tracked automatically. See the guides for sources and limitations.
 
-<a id="screenshots"></a>
-## Скриншоты / Screenshots
-
 <table>
 <tr>
-<td align="center" width="50%"><a href="assets/readme/gallery-comparison-017.png"><img src="assets/readme/gallery-comparison-017.png" width="360" height="270" alt="Компактная таблица сравнения / Compact comparison"></a><br>Сравнение / Comparison</td>
-<td align="center" width="50%"><a href="assets/readme/gallery-trade-017.png"><img src="assets/readme/gallery-trade-017.png" width="360" height="270" alt="Переписка сделки / Trade conversation"></a><br>Торговля / Trading</td>
+<td align="center" width="50%"><a href="assets/readme/en/gallery-price-result-018.png"><img src="assets/readme/en/gallery-price-result-018.png" width="360" height="270" alt="Price-check value comparison"></a><br>Price-check value comparison</td>
+<td align="center" width="50%"><a href="assets/readme/en/gallery-campaign-018.png"><img src="assets/readme/en/gallery-campaign-018.png" width="360" height="270" alt="Campaign map catalogue"></a><br>Campaign map catalogue</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="assets/readme/gallery-filter-017.png"><img src="assets/readme/gallery-filter-017.png" width="360" height="270" alt="Проверка пересечений правил / Rule overlap checks"></a><br>Фильтр добычи / Loot filter</td>
-<td align="center" width="50%"><a href="assets/readme/gallery-quest-017.png"><img src="assets/readme/gallery-quest-017.png" width="360" height="270" alt="Квестовые подсказки / Quest guidance"></a><br>Предметы заданий / Quest items</td>
+<td align="center" width="50%"><a href="assets/readme/en/gallery-trade-018.png"><img src="assets/readme/en/gallery-trade-018.png" width="360" height="270" alt="Trading and conversations"></a><br>Trading and conversations</td>
+<td align="center" width="50%"><a href="assets/readme/en/gallery-about-018.png"><img src="assets/readme/en/gallery-about-018.png" width="360" height="270" alt="Updates and community"></a><br>Updates and community</td>
 </tr>
 </table>
 
-[**Все скриншоты и новые инструменты / All screenshots and new tools →**](guide/screenshots.md)
+[All screenshots →](guide/screenshots.md#english)
+
+<a id="screenshots"></a>
+## Скриншоты / Screenshots
+
+[Все скриншоты на русском](guide/screenshots.md#русский) · [All screenshots in English](guide/screenshots.md#english)
 
 ## Ссылки / Links
 

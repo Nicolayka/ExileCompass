@@ -70,15 +70,19 @@ function findRooms(image: PixelImage, c: FloorCalibration, contrast?: Float32Arr
     ? contrast[Math.round(y) * image.width + Math.round(x)]!
     : luminance(read(image, x, y));
   const [a, b] = c.crop;
-  const margin = Math.ceil(c.radius * 1.3 + 2);
+  const margin = Math.ceil(c.radius * 0.45);
+  const visible = (x: number, y: number) => x >= 0 && y >= 0 && x < image.width - 0.5 && y < image.height - 0.5;
+  const available = (x: number, y: number, o: ScanPoint) => visible(x + o.x * c.radius * 1.3, y + o.y * c.radius * 1.3);
   const left = Math.ceil(Math.min(a.x, b.x) + margin), right = Math.floor(Math.max(a.x, b.x) - margin);
   const top = Math.ceil(Math.min(a.y, b.y) + margin), bottom = Math.floor(Math.max(a.y, b.y) - margin);
   const candidates: (ScanPoint & { score: number })[] = [];
   for (let y = top; y <= bottom; y += 2) {
     for (let x = left; x <= right; x += 2) {
-      let matches = 0, score = 0;
+      let matches = 0, score = 0, sampled = 0;
       const supported: boolean[] = [];
       for (const [i, offset] of offsets.entries()) {
+        if (!available(x, y, offset)) { supported.push(false); continue; }
+        sampled++;
         const sample = light(x + offset.x * c.radius, y + offset.y * c.radius);
         // Icons can cover one inner sample (especially the red reward icon).
         // Use the darker of two inner bands instead of mistaking the icon for parchment.
@@ -91,14 +95,16 @@ function findRooms(image: PixelImage, c: FloorCalibration, contrast?: Float32Arr
         supported.push(hit);
         if (hit) matches++;
         score -= Math.min(60, Math.max(0, sample - inner));
-        if (i - matches >= 4) break;
+
       }
       const oppositePairs = supported.slice(0, 8).filter((hit, i) => hit && supported[i + 8]).length;
-      if (matches < 12 || oppositePairs < 5) continue;
+      if (sampled < 10 || matches < Math.ceil(sampled * 0.75) || oppositePairs < 3) continue;
       // The coarse samples can accidentally line up with separate letters or
       // decorative flecks. Verify the whole contour between them as well.
-      let contour = 0, darkInterior = 0;
+      let contour = 0, darkInterior = 0, contourSamples = 0;
       for (const offset of contourOffsets) {
+        if (!available(x, y, offset)) continue;
+        contourSamples++;
         const rim = light(x + offset.x * c.radius, y + offset.y * c.radius);
         const inside = Math.min(light(x + offset.x * c.radius * 0.5, y + offset.y * c.radius * 0.5),
           light(x + offset.x * c.radius * 0.7, y + offset.y * c.radius * 0.7));
@@ -106,22 +112,22 @@ function findRooms(image: PixelImage, c: FloorCalibration, contrast?: Float32Arr
         if (rim - inside >= 12 && (rim - outside >= 6 || outside - inside >= 20)) contour++;
         if (outside - inside >= 10 || (rim - outside >= 30 && rim - inside >= 30)) darkInterior++;
       }
-      if (contour < 36 || darkInterior < 36) continue;
+      if (contourSamples < 30 || contour < Math.ceil(contourSamples * 0.75) || darkInterior < Math.ceil(contourSamples * 0.75)) continue;
       // Check the disk in the ORIGINAL image too. Contrast normalization may
       // turn tiny ink flecks into convincing radial samples, but not a dark disk.
       const disk: number[] = [];
       for (let iy = -3; iy <= 3; iy++) for (let ix = -3; ix <= 3; ix++) {
-        if (ix * ix + iy * iy <= 10) disk.push(luminance(read(image,
+        if (ix * ix + iy * iy <= 10 && visible(x + ix * c.radius * 0.2, y + iy * c.radius * 0.2)) disk.push(luminance(read(image,
           x + ix * c.radius * 0.2, y + iy * c.radius * 0.2)));
       }
       const inside = median(disk);
-      const outside = median(offsets.map(o => luminance(read(image,
+      const outside = median(offsets.filter(o => available(x, y, o)).map(o => luminance(read(image,
         x + o.x * c.radius * 1.3, y + o.y * c.radius * 1.3))));
-      const rim = median(offsets.map(o => luminance(read(image,
+      const rim = median(offsets.filter(o => available(x, y, o)).map(o => luminance(read(image,
         x + o.x * c.radius, y + o.y * c.radius))));
       if (outside - inside >= Math.max(3, outside * 0.1) ||
         (outside < inside * 0.5 && rim - outside >= 30 && rim - inside >= 30)) {
-        candidates.push({ x, y, score });
+        candidates.push({ x, y, score: score / sampled });
       }
     }
   }
@@ -134,7 +140,7 @@ function findRooms(image: PixelImage, c: FloorCalibration, contrast?: Float32Arr
   return rooms;
 }
 
-function hasPath(image: PixelImage, c: FloorCalibration, from: ScanPoint, to: ScanPoint): boolean {
+function hasPath(image: PixelImage, c: FloorCalibration, from: ScanPoint, to: ScanPoint, contrast: Float32Array): boolean {
   const dx = to.x - from.x, dy = to.y - from.y;
   const forward = c.direction === 'right' || c.direction === 'left' ? Math.abs(dx) : Math.abs(dy);
   const sideways = c.direction === 'right' || c.direction === 'left' ? Math.abs(dy) : Math.abs(dx);
@@ -156,16 +162,21 @@ function hasPath(image: PixelImage, c: FloorCalibration, from: ScanPoint, to: Sc
     const supported = Array.from({ length: corridor * 2 + 1 }, (_, i) => i - corridor).map(side => {
       const color = read(image, px - dy * side / length, py + dx * side / length);
       if (!automatic) return distance(c.path, color) <= 67;
-      if (color[0] < color[1] * 1.08 || color[1] < color[2] * 1.12 || color[0] - color[2] < 8 || luminance(color) < 6) return false;
+      if (color[0] < color[1] * 1.08 || color[1] < color[2] * 1.12 || color[0] - color[2] < Math.max(2, luminance(color) * 0.05) || luminance(color) < 2) return false;
       const separation = Math.max(3, c.radius * 0.22);
       const beside = [-1, 1].map(sign => read(image,
         px - dy * (side + sign * separation) / length, py + dx * (side + sign * separation) / length));
       const gold = (pixel: RGB) => (pixel[0] - pixel[2]) / Math.max(1, pixel[0] + pixel[1] + pixel[2]);
       // Unvisited paths can be darker than parchment. Require a line on BOTH
       // sides, rather than a bright pixel; the parchment itself is also gold.
-      return beside.every(background => distance(color, background) > 24) &&
+      const light = (side: number) => contrast[Math.max(0, Math.min(image.height - 1, Math.round(py + dx * side / length))) * image.width
+        + Math.max(0, Math.min(image.width - 1, Math.round(px - dy * side / length)))]!;
+      const centerLight = light(side);
+      const neighborLight = [-1, 1].map(sign => light(side + sign * separation));
+      return beside.every((background, i) => distance(color, background) > 24 || Math.abs(centerLight - neighborLight[i]!) > 14) &&
         gold(color) > (gold(beside[0]!) + gold(beside[1]!)) / 2 + 0.025 &&
-        Math.abs(luminance(color) - (luminance(beside[0]!) + luminance(beside[1]!)) / 2) > 7;
+        (Math.abs(luminance(color) - (luminance(beside[0]!) + luminance(beside[1]!)) / 2) > 7 ||
+          Math.abs(centerLight - (neighborLight[0]! + neighborLight[1]!) / 2) > 7);
     });
     const found = supported.some(Boolean);
     for (let lane = 0; lane < laneHits.length; lane++) {
@@ -181,10 +192,11 @@ function hasPath(image: PixelImage, c: FloorCalibration, from: ScanPoint, to: Sc
 
 export function scanTrialFloor(image: PixelImage, c: FloorCalibration): FloorNode[] {
   if (image.width !== c.width || image.height !== c.height) return [];
-  return connectRooms(image, c, findRooms(image, c));
+  const contrast = trialContrast(image);
+  return connectRooms(image, c, findRooms(image, c, contrast), false, contrast);
 }
 
-function connectRooms(image: PixelImage, c: FloorCalibration, found: readonly ScanPoint[], allowIsolated = false): FloorNode[] {
+function connectRooms(image: PixelImage, c: FloorCalibration, found: readonly ScanPoint[], allowIsolated = false, contrast = trialContrast(image)): FloorNode[] {
   const axis = (p: ScanPoint) => c.direction === 'right' ? p.x : c.direction === 'left' ? -p.x : c.direction === 'down' ? p.y : -p.y;
   const across = (p: ScanPoint) => c.direction === 'right' || c.direction === 'left' ? p.y : p.x;
   const points = [...found].sort((a, b) => axis(a) - axis(b));
@@ -215,7 +227,7 @@ function connectRooms(image: PixelImage, c: FloorCalibration, found: readonly Sc
     const previous = columns.at(-1);
     columns.push(group.sort((a, b) => across(a) - across(b)).map(point => ({
       ...point, radius: c.radius, id: ++id, entry: !previous,
-      parents: (previous ?? []).filter(room => hasPath(image, c, room, point)).map(room => room.id),
+      parents: (previous ?? []).filter(room => hasPath(image, c, room, point, contrast)).map(room => room.id),
     })));
   }
   const rooms = columns.flat();
@@ -254,7 +266,7 @@ export function scanTrialFloorAuto(image: PixelImage, direction: Direction = 'ri
       crop: [{ x: 0, y: 0 }, { x: image.width - 1, y: image.height - 1 }],
       radius, ring: offsets.map(() => [0, 0, 0]), path: [0, 0, 0], direction,
     };
-    const rooms = connectRooms(image, calibration, findRooms(image, calibration, contrast), true);
+    const rooms = connectRooms(image, calibration, findRooms(image, calibration, contrast), true, contrast);
     if (rooms.length > best.length) best = rooms;
   }
   return best;

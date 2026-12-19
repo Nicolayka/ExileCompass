@@ -24,4 +24,6 @@ Captured-item history, favourites, templates and excluded sellers speed up repea
 
 ## Screenshots
 
-[![Переписка внутри сделки / Trade conversations](../../assets/readme/gallery-trade-017.png)](../../assets/readme/gallery-trade-017.png)
+[![Trade conversations](../../assets/readme/en/gallery-trade-018.png)](../../assets/readme/en/gallery-trade-018.png)
+
+Trade queue actions, tabs and reply language selection use emoji; request counters remain visible. Button names appear in hover tooltips and remain available to screen readers.

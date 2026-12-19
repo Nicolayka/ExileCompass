@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import RecentFilterPicker from './RecentFilterPicker.vue';
+import FilterAppearance from './FilterAppearance.vue';
 import {migrateFilterBases,currentFilterBase,type FilterBaseMigration} from '../core/features/filter-compatibility';
 import {filterRuleConflicts} from '../core/features/filter-rule-conflicts';
 import FilterMinimapIcon from './FilterMinimapIcon.vue';
@@ -13,7 +14,7 @@ import {stripFilterExportNotice} from '../core/features/filter-export-notice';
 import {licensedFilterPreset} from '../core/features/filter-preset-notice';
 import FilterRarityPicker from './FilterRarityPicker.vue';
 import {selectedRarities,setRarities,type FilterRarity,type RaritySelection} from '../core/features/filter-rarity';
-import {capturedFilterCandidates,capturedFilterGroup,capturedFilterType,addHiddenType,renderHiddenType,readHiddenTypes,serializeHiddenTypes,type HiddenItemType} from '../core/features/loot-filter-hidden-types';
+import {capturedFilterCandidates,capturedFilterGroup,capturedFilterType,addHiddenType,renderHiddenType,readHiddenTypes,serializeHiddenTypes,type HiddenItemType,type SampleAppearance} from '../core/features/loot-filter-hidden-types';
 import {useItemCapture} from './use-item-capture';
 import { explainFilter, filterFacts } from '../core/features/filter-explain';
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
@@ -29,8 +30,23 @@ function rarityLabel(value:RaritySelection){const selected=selectedRarities(valu
 const workspaceTabs=['file','rules','review'] as const;
 const editorTab=ref<typeof workspaceTabs[number]>('file');
 const ruleMode=ref<'sample'|'manual'>('manual');
-const composerElement=ref<HTMLElement>();
+const composerElement=ref<HTMLDetailsElement>();
+function revealComposer(){
+ editorTab.value='rules';
+ void nextTick(async()=>{
+  const composer=composerElement.value;if(!composer)return;
+  composer.open=true;
+  await nextTick();
+  const content=composer.closest<HTMLElement>('.settings-content');
+  if(content){
+   const header=composer.closest('.filter-editor')?.querySelector('.filter-workspace-header');
+   const offset=(header?.getBoundingClientRect().height??0)+12;
+   content.scrollTop=Math.max(0,content.scrollTop+composer.getBoundingClientRect().top-content.getBoundingClientRect().top-offset);
+  }else composer.scrollIntoView?.({block:'start'});
+ });
+}
 const ruleSearch=ref('');
+const baseRuleSearch=ref('');
 const source = ref('');
 const compatibilityChanges=ref<FilterBaseMigration[]>([]);
 const baseEdits=ref<FilterEdit[]>([]),updateReview=ref(false),untracked=ref(false),replaceUnknown=ref(false);
@@ -41,11 +57,11 @@ const canUpdate=computed(()=>!!updatePlan.value&&(!untracked.value||replaceUnkno
 const debugText = ref('');
 const captureAdded=ref(false);
 watch(debugText,()=>{captureAdded.value=false;},{flush:'sync'});
-function resetCaptureForm(){debugText.value='';captureScope.value='base';captureShow.value=false;captureMin.value='';captureMax.value='';captureRarity.value=[];captureTier.value=null;captureIcon.value=null;debugError.value='';}
+function resetCaptureForm(){for(const key of Object.keys(captureAppearance))delete (captureAppearance as Record<string,unknown>)[key];debugText.value='';captureScope.value='base';captureShow.value=false;captureMin.value='';captureMax.value='';captureRarity.value=[];captureTier.value=null;captureIcon.value=null;debugError.value='';}
 const hiddenTypes=ref<HiddenItemType[]>([]),hideUndo=ref<HiddenItemType[][]>([]);
 const hiddenEditIndex=ref<number|null>(null),hiddenDraft=ref<HiddenItemType|null>(null),hiddenEditError=ref('');
 function cancelHiddenEdit(){hiddenEditIndex.value=null;hiddenDraft.value=null;hiddenEditError.value='';}
-function editHidden(index:number){editorTab.value='rules';ruleMode.value='sample';void nextTick(()=>composerElement.value?.scrollIntoView?.({block:'start'}));hiddenEditIndex.value=index;hiddenDraft.value=JSON.parse(JSON.stringify(hiddenTypes.value[index]));hiddenDraft.value!.show=!!hiddenDraft.value!.show;hiddenEditError.value='';}
+function editHidden(index:number){editorTab.value='rules';ruleMode.value='sample';revealComposer();hiddenEditIndex.value=index;hiddenDraft.value=JSON.parse(JSON.stringify(hiddenTypes.value[index]));hiddenDraft.value!.show=!!hiddenDraft.value!.show;hiddenEditError.value='';}
 function saveHiddenEdit(){if(hiddenEditIndex.value===null||!hiddenDraft.value)return;try{const draft={...hiddenDraft.value};if(draft.minLevel===undefined)delete draft.minLevel;if(draft.maxLevel===undefined)delete draft.maxLevel;if(draft.unidentifiedTier==null)delete draft.unidentifiedTier;if(draft.minimapIcon==null)delete draft.minimapIcon;renderHiddenType(draft);const next=hiddenTypes.value.map((entry,index)=>index===hiddenEditIndex.value?draft:entry);serializeHiddenTypes(next,'');changeHidden(next);}catch{hiddenEditError.value='filter.hidden.invalid';}}
 function hiddenBound(field:'minLevel'|'maxLevel',event:Event){if(hiddenDraft.value){const value=(event.target as HTMLInputElement).value;if(value==='')delete hiddenDraft.value[field];else hiddenDraft.value[field]=Number(value);}}
 const hiddenPanel=ref<HTMLDetailsElement>();
@@ -57,19 +73,20 @@ const captureGroup=computed(()=>capturedFilterGroup(debugText.value));
 const captureScope=ref('base'),captureShow=ref(false),captureMin=ref<number|string>(''),captureMax=ref<number|string>('');
 const captureRarity=ref<FilterRarity[]>([]);
 const captureTier=ref<number|null>(null);
-const captureIcon=ref<MinimapSetting>(null);
+const captureAppearance=reactive<SampleAppearance&{minimapIcon?:MinimapSetting}>({});
+const captureIcon=computed({get:()=>captureAppearance.minimapIcon??null,set:(value:MinimapSetting)=>{captureAppearance.minimapIcon=value;}});
 watch(debugText,text=>{captureTier.value=copiedUnidentifiedTier(text);},{immediate:true});
 watch(captureType,value=>{captureRarity.value=value?selectedRarities(value):[];});
 function changeHidden(next:HiddenItemType[]){hideUndo.value=[...hideUndo.value.slice(-19),hiddenTypes.value.map(e=>({...e}))];hiddenTypes.value=next;cancelHiddenEdit();}
 function hideCaptured(){
  if((captureScope.value==='base'?!captureType.value:!captureGroup.value)||!output.value.trim())return;
- try{const next=addHiddenType(hiddenTypes.value,{base:captureScope.value==='base'?captureType.value!.base:'',rarity:captureRarity.value.length===1?captureRarity.value[0]!:'',...(captureRarity.value.length>1?{rarities:[...captureRarity.value]}:{}),...(captureScope.value==='group'?{group:captureGroup.value!}:{}),...(captureShow.value?{show:true}:{}),...(captureIcon.value!==null?{minimapIcon:captureIcon.value}:{}),...(captureTier.value!==null?{unidentifiedTier:captureTier.value}:{}),...(captureMin.value!==''?{minLevel:Number(captureMin.value)}:{}),...(captureMax.value!==''?{maxLevel:Number(captureMax.value)}:{})});if(JSON.stringify(next)===JSON.stringify(hiddenTypes.value)){status.value=props.t('filter.hidden.exists');return;}changeHidden(next);resetCaptureForm();status.value='';captureAdded.value=true;}
+ try{const next=addHiddenType(hiddenTypes.value,{...Object.fromEntries(Object.entries(captureAppearance).filter(([key])=>key!=='minimapIcon')),base:captureScope.value==='base'?captureType.value!.base:'',rarity:captureRarity.value.length===1?captureRarity.value[0]!:'',...(captureRarity.value.length>1?{rarities:[...captureRarity.value]}:{}),...(captureScope.value==='group'?{group:captureGroup.value!}:{}),...(captureShow.value?{show:true}:{}),...(captureIcon.value!==null?{minimapIcon:captureIcon.value}:{}),...(captureTier.value!==null?{unidentifiedTier:captureTier.value}:{}),...(captureMin.value!==''?{minLevel:Number(captureMin.value)}:{}),...(captureMax.value!==''?{maxLevel:Number(captureMax.value)}:{})});if(JSON.stringify(next)===JSON.stringify(hiddenTypes.value)){status.value=props.t('filter.hidden.exists');return;}changeHidden(next);resetCaptureForm();status.value='';captureAdded.value=true;}
  catch{status.value=props.t('filter.hidden.invalid');}
 }
 function undoHidden(){const previous=hideUndo.value.pop();if(previous){hiddenTypes.value=previous;cancelHiddenEdit();}}
 
 const {busy:debugBusy,remaining:debugSeconds,notice:debugError,read:readDebug,cancel:cancelDebug}=useItemCapture();
-watch(()=>props.initialText,text=>{if(text){debugText.value=text;editorTab.value='rules';ruleMode.value='sample';}},{immediate:true});
+watch(()=>props.initialText,text=>{if(text){debugText.value=text;editorTab.value='rules';ruleMode.value='sample';revealComposer();}},{immediate:true});
 let debugActive=true;
 onBeforeUnmount(()=>{debugActive=false;});
 const debugResult = computed(() => debugText.value && reviewOutput.value.trim() ? explainFilter(reviewOutput.value,{...filterFacts(debugText.value),...(captureType.value?{BaseType:captureType.value.base}:{})}) : null);
@@ -79,8 +96,8 @@ async function debugCapture() {
 
 function debugEdit(){
  const raw=debugResult.value?.raw;if(!raw)return;
- if(ruleMode.value==='manual'&&rendered.value.trim()===raw.trim()){editorTab.value='rules';void nextTick(()=>composerElement.value?.scrollIntoView?.({block:'start'}));return;}
- if(ruleMode.value==='sample'&&hiddenDraft.value){try{if(renderHiddenType(hiddenDraft.value).trim()===raw.trim()){editorTab.value='rules';void nextTick(()=>composerElement.value?.scrollIntoView?.({block:'start'}));return;}}catch{/* Invalid pending data is handled by the rule editor. */}}
+ if(ruleMode.value==='manual'&&rendered.value.trim()===raw.trim()){editorTab.value='rules';revealComposer();return;}
+ if(ruleMode.value==='sample'&&hiddenDraft.value){try{if(renderHiddenType(hiddenDraft.value).trim()===raw.trim()){editorTab.value='rules';revealComposer();return;}}catch{/* Invalid pending data is handled by the rule editor. */}}
  const block=sourceBlocks.value.find(b=>b.raw===raw);if(block){editSource(block);return;}
  const index=rules.value.findIndex(r=>renderLootRule(r).includes(raw));if(index>=0){editRule(index);return;}
  const hiddenIndex=hiddenTypes.value.findIndex(e=>renderHiddenType(e)===raw);if(hiddenIndex>=0){editHidden(hiddenIndex);if(hiddenPanel.value){hiddenPanel.value.open=true;hiddenPanel.value.scrollIntoView?.({block:'nearest'});}}
@@ -95,6 +112,7 @@ const sourceBlocks = computed(() => scanFilterBlocks(source.value));
 const editingBlock = computed(() => sourceBlocks.value.find(block => block.start === editingSourceStart.value) ?? null);
 const loadedLimit = ref(20);
 watch(ruleSearch, () => { loadedLimit.value = 20; });
+watch(baseRuleSearch, () => { loadedLimit.value = 20; });
 const baseSearch = ref('');
 const status = ref('');
 const saving = ref(false);
@@ -144,7 +162,7 @@ function undoPreset() {
   source.value=previousSource.value.text;fileName.value=previousSource.value.name;baseEdits.value=previousSource.value.edits;untracked.value=previousSource.value.untracked;
   if(editingSourceStart.value!==null)newRule();previousSource.value=null;updateReview.value=false;status.value='';
 }
-const soundInput = ref<HTMLInputElement>();
+const soundTarget=computed(()=>ruleMode.value==='sample'?(hiddenDraft.value??captureAppearance):rule);
 const sounds = ref<Array<{ name: string; label: string; data: string; url: string; size: number }>>([]);
 let player: HTMLAudioElement | null = null;
 let previewVersion = 0;
@@ -152,25 +170,25 @@ onBeforeUnmount(() => { previewVersion++; player?.pause(); for (const sound of s
 async function previewSound() {
   const version = ++previewVersion;
   player?.pause(); player = null;
-  const url = rule.soundFile ? sounds.value.find(sound => sound.name === rule.soundFile)?.url : rule.sound ? 'https://www.filterblade.xyz/assets/sounds/AlertSound' + rule.sound + '.mp3' : null;
-  if (!url) { if (rule.soundFile) status.value = props.t('filter.soundFromFileMissing'); return; }
+  const url = soundTarget.value.soundFile ? sounds.value.find(sound => sound.name === soundTarget.value.soundFile)?.url : soundTarget.value.sound ? 'https://www.filterblade.xyz/assets/sounds/AlertSound' + soundTarget.value.sound + '.mp3' : null;
+  if (!url) { if (soundTarget.value.soundFile) status.value = props.t('filter.soundFromFileMissing'); return; }
   status.value = '';
   try {
     player = new Audio(url);
-    player.volume = (rule.volume ?? 200) / 300;
+    player.volume = (soundTarget.value.volume ?? 200) / 300;
     await player.play();
   } catch { if (version === previewVersion) status.value = props.t('filter.previewFailed'); }
 }
 function chooseSound(event: Event) {
   const value = (event.target as HTMLSelectElement).value;
-  rule.soundFile = value === rule.soundFile || sounds.value.some(sound => sound.name === value) ? value : null;
-  rule.sound = rule.soundFile ? 0 : Number(value);
+  soundTarget.value.soundFile = value === soundTarget.value.soundFile || sounds.value.some(sound => sound.name === value) ? value : null;
+  soundTarget.value.sound = soundTarget.value.soundFile ? 0 : Number(value);
   void previewSound();
 }
 async function importSound(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
   if (!file) return;
-  if (soundInput.value) soundInput.value.value = '';
+  (event.target as HTMLInputElement).value = '';
   const extension = /\.(mp3|wav|ogg)$/iu.exec(file.name)?.[1]?.toLowerCase();
   if (!extension || !file.size || file.size > 1_000_000) { status.value = props.t('filter.invalidSound'); return; }
   try {
@@ -183,7 +201,7 @@ async function importSound(event: Event) {
       for (let at = 0; at < bytes.length; at += 32768) binary += String.fromCharCode(...bytes.subarray(at,at+32768));
       sounds.value.push({ name, label: file.name, data: btoa(binary), url: URL.createObjectURL(file), size: file.size });
     }
-    rule.soundFile = name; rule.sound = 0;
+    soundTarget.value.soundFile = name; soundTarget.value.sound = 0;
     await previewSound();
   } catch { status.value = props.t('filter.invalidSound'); }
 }
@@ -227,12 +245,22 @@ function applyTemplate(event: Event) {
   newRule(); Object.assign(rule,lootRuleTemplate(id)); templateId.value = id;
 }
 const loadedMatches = computed(() => {
-  const query = ruleSearch.value.toLocaleLowerCase().trim();
-  return sourceBlocks.value.filter(block => !query || (block.bases.map(base => base + ' ' + label(base)).join(' ') + ' ' + block.conditions.join(' ')).toLocaleLowerCase().includes(query));
+  const normalize = (value:string) => value.toLocaleLowerCase().replace(/ё/g,'е').replace(/[а-я]{5,}/gu,word=>word.replace(/(?:ая|ую|ые|ый|ий|ой|ое|ами|ями|а|у|ы|и|я|ю)$/u,''));
+  const queries = normalize(ruleSearch.value+' '+baseRuleSearch.value).split(/\s+/u).filter(Boolean);
+  return sourceBlocks.value.filter(block => {
+    const translatedBases = block.bases.flatMap(base => {
+      const exact=names.get(base);
+      if(exact)return [exact];
+      if(/^\s*BaseType\s+==/mu.test(block.raw))return [];
+      return baseNames.entries.filter(entry=>entry.en.includes(base)).map(entry=>entry.ru);
+    });
+    const text = normalize([block.line, props.t(block.settings.show ? 'filter.show' : 'filter.hide'), translatedBases.join(' '), block.raw].join(' '));
+    return queries.every(query => text.includes(query));
+  });
 });
 function blockTitle(block: FilterBlock) { return block.bases.length ? block.bases.map(label).join(', ') : block.conditions[0] ?? props.t('filter.allItems'); }
-function editRule(index: number) { editorTab.value='rules';ruleMode.value='manual'; editingIndex.value = index; editingSourceStart.value = null; templateId.value = ''; Object.assign(rule,defaultLootRule(),cloneLootRule(rules.value[index]!)); baseSearch.value = ''; }
-function editSource(block: FilterBlock, base = block.bases[0] ?? '', navigate=true) { if(navigate){editorTab.value='rules';ruleMode.value='manual';} editingIndex.value = null; editingSourceStart.value = block.start; templateId.value = ''; Object.assign(rule,defaultLootRule(),block.settings,{ base }); baseSearch.value = ''; }
+function editRule(index: number, reveal=true) { if(reveal)revealComposer(); editorTab.value='rules';ruleMode.value='manual'; editingIndex.value = index; editingSourceStart.value = null; templateId.value = ''; Object.assign(rule,defaultLootRule(),cloneLootRule(rules.value[index]!)); baseSearch.value = ''; }
+function editSource(block: FilterBlock, base = block.bases[0] ?? '', navigate=true) { if(navigate){revealComposer();editorTab.value='rules';ruleMode.value='manual';} editingIndex.value = null; editingSourceStart.value = block.start; templateId.value = ''; Object.assign(rule,defaultLootRule(),block.settings,{ base }); baseSearch.value = ''; }
 function newRule() { editingIndex.value = null; editingSourceStart.value = null; templateId.value = ''; Object.assign(rule,defaultLootRule()); baseSearch.value = ''; }
 function removeRule(index: number) { rules.value.splice(index,1); if (editingIndex.value === index) newRule(); else if (editingIndex.value !== null && editingIndex.value > index) editingIndex.value--; }
 function moveRule(index: number, direction: number) {
@@ -292,11 +320,11 @@ function loadFilter(text:string,name:string){
  const tracked=readFilterEdits(originalText),imported=readHiddenTypes(tracked.source),parsed=readLootFilter(imported.source);
  baseEdits.value=tracked.edits;untracked.value=!tracked.verified;updateReview.value=false;
  hiddenTypes.value=imported.hidden;hideUndo.value=[];cancelHiddenEdit();
- source.value=parsed.source;rules.value=parsed.rules;fileName.value=name;ruleSearch.value='';
+ source.value=parsed.source;rules.value=parsed.rules;fileName.value=name;ruleSearch.value='';baseRuleSearch.value='';
  compatibilityChanges.value=migrated.changes;
  const ownName=/^ExileCompass(?:-(.+))?\.filter$/iu.exec(name);filterSuffix.value=ownName?.[1]??'';previousSource.value=null;
- newRule();if(rules.value.length)editRule(0);else{const first=sourceBlocks.value.find(block=>block.bases.length);if(first)editSource(first);}
- status.value=props.t('filter.workspace.opened')+' '+name;editorTab.value='rules';if(debugText.value.trim())ruleMode.value='sample';savedState.value=editorState();
+ newRule();if(rules.value.length)editRule(0,false);else{const first=sourceBlocks.value.find(block=>block.bases.length);if(first)editSource(first,undefined,false);}
+ void nextTick(()=>{const root=composerElement.value?.closest('.filter-editor');root?.querySelectorAll<HTMLDetailsElement>('.filter-rule-lists > details, .rule-composer').forEach(group=>group.open=false);});status.value=props.t('filter.workspace.opened')+' '+name;editorTab.value='rules';if(debugText.value.trim())ruleMode.value='sample';savedState.value=editorState();
 }
 async function openRecentFilter(id:string){
  if(recentOpening.value||saving.value)return;
@@ -331,7 +359,7 @@ async function save() {
   if (ruleMode.value==='manual' && rendered.value) add();
   saving.value = true; status.value = '';
   try {
-    const used = new Set([...rules.value.map(rule => rule.soundFile), ...sourceBlocks.value.map(block => block.settings.soundFile)]);
+    const used = new Set([...rules.value.map(rule => rule.soundFile), ...sourceBlocks.value.map(block => block.settings.soundFile), ...hiddenTypes.value.map(entry=>entry.soundFile)]);
     const assets = sounds.value.filter(sound => used.has(sound.name)).map(({ name, data }) => ({ name, data }));
     const result = filterSuffix.value.trim() ? await window.marketRitual.saveLootFilter?.(output.value, assets, filterSuffix.value.trim()) : assets.length ? await window.marketRitual.saveLootFilter?.(output.value, assets) : await window.marketRitual.saveLootFilter?.(output.value);
     if(result){fileName.value=result.file.replace(/^.*[\\/]/u,'');savedState.value=editorState();recentRefresh.value++;}
@@ -378,11 +406,11 @@ async function onWorkspaceTabKey(event:KeyboardEvent){
  else if(event.key==='Home')next=0;else if(event.key==='End')next=workspaceTabs.length-1;else return;
  event.preventDefault();editorTab.value=workspaceTabs[next]!;await nextTick();navigation?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
 }
-function beginRule(mode:'sample'|'manual'){if(!output.value.trim()){source.value='Show\n';fileName.value=props.t('filter.workspace.untitled');}editorTab.value='rules';ruleMode.value=mode;cancelHiddenEdit();if(mode==='manual')newRule();void nextTick(()=>composerElement.value?.scrollIntoView?.({block:'start'}));}
+function beginRule(mode:'sample'|'manual'){if(!output.value.trim()){source.value='Show\n';fileName.value=props.t('filter.workspace.untitled');}editorTab.value='rules';ruleMode.value=mode;cancelHiddenEdit();if(mode==='manual')newRule();revealComposer();}
 function startNewFilter(){
  if(workspaceDirty.value&&!window.confirm(props.t('filter.workspace.newConfirm')))return;
  compatibilityChanges.value=[];
- source.value='Show\n';rules.value=[];hiddenTypes.value=[];hideUndo.value=[];baseEdits.value=[];untracked.value=false;previousSource.value=null;fileName.value=props.t('filter.workspace.untitled');filterSuffix.value='';ruleSearch.value='';cancelHiddenEdit();resetCaptureForm();newRule();status.value='';editorTab.value='rules';ruleMode.value='manual';savedState.value=editorState();
+ source.value='Show\n';rules.value=[];hiddenTypes.value=[];hideUndo.value=[];baseEdits.value=[];untracked.value=false;previousSource.value=null;fileName.value=props.t('filter.workspace.untitled');filterSuffix.value='';ruleSearch.value='';baseRuleSearch.value='';cancelHiddenEdit();resetCaptureForm();newRule();status.value='';editorTab.value='rules';ruleMode.value='manual';savedState.value=editorState();
 }
 
 </script>
@@ -426,10 +454,10 @@ function startNewFilter(){
     <div v-show="editorTab==='rules'" id="filter-panel-rules" class="filter-step-panel" role="tabpanel" aria-labelledby="filter-tab-rules">
       <div class="filter-rule-toolbar"><button type="button" data-add-rule="sample" @click="beginRule('sample')">+ {{t('filter.workspace.addSample')}}</button><button type="button" data-add-rule="manual" @click="beginRule('manual')">+ {{t('filter.workspace.addManual')}}</button><input v-model="ruleSearch" class="rule-list-search" type="search" :placeholder="t('filter.searchRules')" :aria-label="t('filter.searchRules')"/></div>
       <div class="filter-rules-layout"><div class="filter-rule-lists">
-    <details v-if="hiddenTypes.length || hideUndo.length" ref="hiddenPanel" class="settings-group hidden-types" open><summary>{{t('filter.workspace.sampleRules')}} · {{hiddenTypes.length}}</summary><div class="settings-group-body"><p class="muted">{{t('filter.hidden.priority')}}</p><div v-for="{entry,index} in shownSampleRules" :key="JSON.stringify(entry)" class="hidden-type-row" :class="{'rule-overlap':overlapsFor('sample',index).length}" :title="overlapsFor('sample',index).length?t('filter.overlap.mark'):''"><span>{{t(entry.show?'filter.show':'filter.hide')}} · {{t(entry.group?'filter.hidden.wholeGroup':'filter.hidden.baseOnly')}}: {{entry.group?t('filter.group.'+entry.group):label(entry.base)}} · {{rarityLabel(entry)}}<span v-if="entry.minimapIcon" class="sample-rule-icon"><MinimapIconPreview :icon="entry.minimapIcon" :label="t('filter.minimap.title')"/></span><template v-if="entry.unidentifiedTier!=null"> · {{t('filter.unidentifiedTier')}}: {{entry.unidentifiedTier}}</template><template v-if="entry.minLevel!==undefined || entry.maxLevel!==undefined"> · {{t('filter.hidden.itemLevel')}} {{entry.minLevel??1}}–{{entry.maxLevel??100}}</template></span><div class="hidden-rule-actions"><button type="button" class="edit-hidden-rule" :title="t('filter.hidden.edit')" @click="editHidden(index)">{{t('filter.hidden.edit')}}</button><button type="button" class="remove-hidden-rule" :title="t('filter.hidden.remove')" @click="changeHidden(hiddenTypes.filter((_,i)=>i!==index))">×</button></div></div>
+    <details v-if="hiddenTypes.length || hideUndo.length" ref="hiddenPanel" class="settings-group hidden-types"><summary>{{t('filter.workspace.sampleRules')}} · {{hiddenTypes.length}}</summary><div class="settings-group-body"><p class="muted">{{t('filter.hidden.priority')}}</p><div v-for="{entry,index} in shownSampleRules" :key="JSON.stringify(entry)" class="hidden-type-row" :class="{'rule-overlap':overlapsFor('sample',index).length}" :title="overlapsFor('sample',index).length?t('filter.overlap.mark'):''"><span>{{t(entry.show?'filter.show':'filter.hide')}} · {{t(entry.group?'filter.hidden.wholeGroup':'filter.hidden.baseOnly')}}: {{entry.group?t('filter.group.'+entry.group):label(entry.base)}} · {{rarityLabel(entry)}}<span v-if="entry.minimapIcon" class="sample-rule-icon"><MinimapIconPreview :icon="entry.minimapIcon" :label="t('filter.minimap.title')"/></span><template v-if="entry.unidentifiedTier!=null"> · {{t('filter.unidentifiedTier')}}: {{entry.unidentifiedTier}}</template><template v-if="entry.minLevel!==undefined || entry.maxLevel!==undefined"> · {{t('filter.hidden.itemLevel')}} {{entry.minLevel??1}}–{{entry.maxLevel??100}}</template></span><div class="hidden-rule-actions"><button type="button" class="edit-hidden-rule" :title="t('filter.hidden.edit')" @click="editHidden(index)">{{t('filter.hidden.edit')}}</button><button type="button" class="remove-hidden-rule" :title="t('filter.hidden.remove')" @click="changeHidden(hiddenTypes.filter((_,i)=>i!==index))">×</button></div></div>
       <button v-if="hideUndo.length" @click="undoHidden">{{t('filter.hidden.undo')}}</button></div></details>
 
-    <details v-if="rules.length" class="settings-group own-rule-list" open><summary>{{ t('filter.workspace.manualRules') }} · {{ rules.length }}</summary><div class="settings-group-body">
+    <details v-if="rules.length" class="settings-group own-rule-list"><summary>{{ t('filter.workspace.manualRules') }} · {{ rules.length }}</summary><div class="settings-group-body">
       <ol class="filter-rules">
         <li v-for="{entry,index} in shownOwnRules" :key="index" :class="{ 'rule-selected': editingIndex === index, 'rule-overlap': overlapsFor('manual',index).length }">
           <span class="rule-number">{{ index + 1 }}.</span><span class="rule-name">{{ entry.show ? t('filter.show') : t('filter.hide') }} · {{ ruleName(entry) }}</span>
@@ -438,16 +466,19 @@ function startNewFilter(){
       </ol>
     </div></details>
     <details v-if="sourceBlocks.length" class="settings-group source-rule-list"><summary>{{ t('filter.workspace.baseRules') }} · {{ sourceBlocks.length }}</summary><div class="settings-group-body">
+      <label class="base-rule-search" style="display:grid;gap:4px;margin-bottom:8px">{{ t('filter.searchBaseRules') }}<input v-model="baseRuleSearch" type="search" :placeholder="t('filter.searchBaseRulesHint')" @keydown.esc="baseRuleSearch=''" /></label>
+      <p v-if="baseRuleSearch.trim() || ruleSearch.trim()" class="status" role="status">{{ loadedMatches.length }} / {{ sourceBlocks.length }}</p>
+      <p v-if="!loadedMatches.length" class="filter-list-empty">{{ t('filter.workspace.noMatches') }}</p>
       <ol class="filter-rules source-rules"><li v-for="block in loadedMatches.slice(0,loadedLimit)" :key="block.start" :class="{ 'rule-selected': editingSourceStart === block.start, 'rule-overlap': overlapsFor('base',sourceBlocks.indexOf(block)).length }"><span class="rule-number">{{ block.line }}</span><div class="rule-name" :title="blockTitle(block)"><span>{{ block.settings.show ? t('filter.show') : t('filter.hide') }} · {{ blockTitle(block) }}</span><small :title="block.conditions.join(' · ')">{{ block.conditions.join(' · ') }}</small></div><div class="rule-actions"><button class="rule-edit" @click="editSource(block)">{{ t('filter.edit') }}</button></div></li></ol>
       <button v-if="loadedMatches.length > loadedLimit" @click="loadedLimit += 20">{{ t('filter.moreBases') }} · {{ Math.min(loadedLimit,loadedMatches.length) }} / {{ loadedMatches.length }}</button>
     </div></details>
 <p v-if="ruleSearch.trim()&&!shownSampleRules.length&&!shownOwnRules.length&&!loadedMatches.length" class="filter-list-empty">{{t('filter.workspace.noMatches')}}</p><p v-if="!hiddenTypes.length&&!rules.length&&!sourceBlocks.length" class="filter-list-empty">{{t('filter.workspace.noRules')}}</p>
-      </div><section ref="composerElement" class="rule-composer settings-group"><header class="filter-rule-heading"><h3>{{t(hiddenDraft||editingIndex!==null||editingBlock?'filter.editRule':'filter.rule')}}</h3><span>{{t('filter.workspace.mode.'+ruleMode)}}</span></header>
+      </div><details ref="composerElement" class="rule-composer settings-group"><summary class="filter-rule-heading"><span>{{t(hiddenDraft||editingIndex!==null||editingBlock?'filter.editRule':'filter.rule')}}</span><span>{{t('filter.workspace.mode.'+ruleMode)}}</span></summary>
       <div v-if="hiddenDraft" class="capture-hide-controls hidden-rule-editor"><strong>{{t('filter.hidden.edit')}} · {{hiddenDraft.group?t('filter.group.'+hiddenDraft.group):label(hiddenDraft.base)}}</strong>
       <label>{{t('filter.action')}}<select v-model="hiddenDraft.show"><option :value="false">{{t('filter.hide')}}</option><option :value="true">{{t('filter.show')}}</option></select></label>
       <div><span>{{t('filter.rarity')}}</span><FilterRarityPicker :model-value="selectedRarities(hiddenDraft)" :t="t" @update:model-value="setRarities(hiddenDraft!,$event)" /></div>
       <div class="capture-level-range"><label>{{t('filter.hidden.levelFrom')}}<input :value="hiddenDraft.minLevel??''" type="number" min="1" max="100" @input="hiddenBound('minLevel',$event)" /></label><label>{{t('filter.hidden.levelTo')}}<input :value="hiddenDraft.maxLevel??''" type="number" min="1" max="100" @input="hiddenBound('maxLevel',$event)" /></label></div>
-      <FilterTierPicker class="hidden-edit-tier" :model-value="hiddenDraft.unidentifiedTier" :t="t" @update:model-value="hiddenDraft.unidentifiedTier=$event??undefined"/><FilterMinimapIcon class="hidden-edit-minimap" :model-value="hiddenDraft.minimapIcon" :t="t" @update:model-value="hiddenDraft.minimapIcon=$event??undefined"/><p v-if="hiddenEditError" class="warn" role="alert">{{t(hiddenEditError)}}</p><div class="hidden-rule-actions"><button type="button" class="save-hidden-rule" @click="saveHiddenEdit">{{t('filter.hidden.applyEdit')}}</button><button type="button" @click="cancelHiddenEdit">{{t('filter.hidden.cancelEdit')}}</button></div></div>
+      <FilterTierPicker class="hidden-edit-tier" :model-value="hiddenDraft.unidentifiedTier" :t="t" @update:model-value="hiddenDraft.unidentifiedTier=$event??undefined"/><FilterAppearance class="hidden-edit-appearance hidden-edit-minimap" :model="hiddenDraft" :t="t" :sounds="sounds" :label="hiddenDraft.base?label(hiddenDraft.base):t('filter.preview')" @choose="chooseSound" @preview="previewSound" @upload="importSound" @volume="player && (player.volume=$event/300)"/><p v-if="hiddenEditError" class="warn" role="alert">{{t(hiddenEditError)}}</p><div class="hidden-rule-actions"><button type="button" class="save-hidden-rule" @click="saveHiddenEdit">{{t('filter.hidden.applyEdit')}}</button><button type="button" @click="cancelHiddenEdit">{{t('filter.hidden.cancelEdit')}}</button></div></div>
     <div v-show="ruleMode==='sample' && !hiddenDraft" class="capture-hide-panel"><h4 class="composer-step">{{t('filter.workspace.sampleSource')}}</h4><div class="settings-group-body">
       <p class="tool-description">{{t('filter.workspace.sampleHelp')}}</p>
       <button :disabled="debugBusy" @click="debugCapture">{{t(debugBusy?'tools.captureWait':'tools.capture')}}</button><button v-if="debugBusy" @click="cancelDebug">{{t('capture.cancel')}}</button><span v-if="debugBusy" role="status">{{debugSeconds?t('tools.captureCountdown').replace('{seconds}',String(debugSeconds)):t('tools.capturing')}}</span>
@@ -457,7 +488,7 @@ function startNewFilter(){
       <div v-if="captureType || captureGroup" class="capture-hide-controls"><strong>{{captureScope==='group'&&captureGroup?t('filter.group.'+captureGroup):captureType?label(captureType.base):''}}</strong>
       <div class="capture-target"><span>{{t('filter.hidden.target')}}</span><div class="capture-scope-options" role="group" :aria-label="t('filter.hidden.target')"><button type="button" class="capture-scope" data-scope="group" :disabled="!captureGroup" :aria-pressed="captureScope==='group'" @click="captureScope='group'"><strong>{{t('filter.hidden.wholeGroup')}}</strong><span>{{captureGroup?t('filter.group.'+captureGroup):t('filter.hidden.unknownType')}}</span></button><button type="button" class="capture-scope" data-scope="base" :disabled="!captureType" :aria-pressed="captureScope==='base'" @click="captureScope='base'"><strong>{{t('filter.hidden.baseOnly')}}</strong><span>{{captureType?label(captureType.base):t('filter.hidden.chooseBase')}}</span></button></div></div>
       <h4 class="composer-step">{{t('filter.workspace.conditions')}}</h4><label>{{t('filter.action')}}<select class="capture-action" v-model="captureShow"><option :value="false">{{t('filter.hide')}}</option><option :value="true">{{t('filter.show')}}</option></select></label>
-      <div class="capture-level-range"><label>{{t('filter.hidden.levelFrom')}}<input v-model="captureMin" type="number" min="1" max="100" /></label><label>{{t('filter.hidden.levelTo')}}<input v-model="captureMax" type="number" min="1" max="100" /></label></div><div><span>{{t('filter.rarity')}}</span><FilterRarityPicker class="capture-rarity" v-model="captureRarity" :t="t" /></div><FilterTierPicker class="capture-tier" v-model="captureTier" :t="t"/><h4 class="composer-step">{{t('filter.workspace.appearance')}}</h4><FilterMinimapIcon class="capture-minimap" v-model="captureIcon" :t="t"/><p class="filter-rule-summary">{{sampleSummary}}</p><button class="hide-captured-type" :disabled="saving || debugBusy || !output.trim() || (captureScope==='base'?!captureType:!captureGroup)" @click="hideCaptured">{{t('filter.hidden.addRule')}}</button></div>
+      <div class="capture-level-range"><label>{{t('filter.hidden.levelFrom')}}<input v-model="captureMin" type="number" min="1" max="100" /></label><label>{{t('filter.hidden.levelTo')}}<input v-model="captureMax" type="number" min="1" max="100" /></label></div><div><span>{{t('filter.rarity')}}</span><FilterRarityPicker class="capture-rarity" v-model="captureRarity" :t="t" /></div><FilterTierPicker class="capture-tier" v-model="captureTier" :t="t"/><h4 class="composer-step">{{t('filter.workspace.appearance')}}</h4><FilterAppearance class="capture-appearance capture-minimap" :model="captureAppearance" :t="t" :sounds="sounds" :label="captureType?label(captureType.base):t('filter.preview')" @choose="chooseSound" @preview="previewSound" @upload="importSound" @volume="player && (player.volume=$event/300)"/><p class="filter-rule-summary">{{sampleSummary}}</p><button class="hide-captured-type" :disabled="saving || debugBusy || !output.trim() || (captureScope==='base'?!captureType:!captureGroup)" @click="hideCaptured">{{t('filter.hidden.addRule')}}</button></div>
       <p v-else-if="debugText" class="warn">{{t('filter.hidden.unknown')}}</p>
       <p v-if="captureAdded" class="capture-rule-added" role="status">{{t('filter.hidden.addedShort')}}</p>
       <p v-if="debugError && !debugBusy" class="warn" role="status">{{t(debugError)}}</p>
@@ -491,26 +522,13 @@ function startNewFilter(){
       </div>
       <FilterTierPicker v-if="!editingBlock" class="rule-tier" v-model="rule.unidentifiedTier" :t="t"/>
       <details class="settings-group composer-appearance"><summary>{{t('filter.workspace.appearance')}}</summary><div class="settings-group-body">
-      <div class="filter-rule-row">
-        <label v-for="field in (['text','border','background'] as const)" :key="field">{{ t('filter.' + field) }}<input v-model="rule[field]" type="color" /></label>
-        <label>{{ t('filter.fontSize') }}<input v-model.number="rule.size" type="number" min="1" max="45" /></label>
-      </div>
-      <FilterMinimapIcon class="rule-minimap" v-model="rule.minimapIcon" :t="t"/>
-      <div class="filter-sound-controls">
-        <label>{{ t('filter.sound') }}<select :value="rule.soundFile || String(rule.sound)" @change="chooseSound"><option value="0">{{ t('filter.none') }}</option><option v-for="id in 16" :key="id" :value="String(id)">{{ t('filter.signal') }} {{ id }}</option><option v-for="sound in sounds" :key="sound.name" :value="sound.name">{{ sound.label }}</option><option v-if="rule.soundFile && !sounds.some(sound => sound.name === rule.soundFile)" :value="rule.soundFile">{{ rule.soundFile }}</option></select></label>
-        <label>{{ t('filter.volume') }} · {{ rule.volume ?? 200 }}<input v-model.number="rule.volume" type="range" min="0" max="300" step="10" @input="player && (player.volume = (rule.volume ?? 200) / 300)" @change="previewSound" /></label>
-        <button type="button" :disabled="!rule.sound && !rule.soundFile" :title="t('filter.listen')" :aria-label="t('filter.listen')" @click="previewSound">▶</button>
-        <button type="button" :title="t('filter.soundHelp')" @click="soundInput?.click()">{{ t('filter.uploadSound') }}</button>
-        <input ref="soundInput" class="file-input" type="file" accept=".mp3,.wav,.ogg" :aria-label="t('filter.uploadSound')" @change="importSound" />
-      </div>
-      <div v-if="rule.minimapIcon" class="filter-map-preview"><MinimapIconPreview :icon="rule.minimapIcon" :label="t('filter.minimap.preview')"/><span>{{t('filter.minimap.preview')}}</span></div>
-      <div class="filter-preview" :style="{ color: rule.text, background: rule.background, borderColor: rule.border, fontSize: rule.size + 'px', opacity: rule.show ? 1 : .4 }">{{ rule.scope === 'groups' ? ruleName(rule) || t('filter.preview') : rule.base ? label(rule.base) : t('filter.preview') }}</div>
+      <FilterAppearance :model="rule" :t="t" :sounds="sounds" :label="rule.scope==='groups'?ruleName(rule):label(rule.base)" @choose="chooseSound" @preview="previewSound" @upload="importSound" @volume="player && (player.volume=$event/300)"/>
       </div></details><p class="filter-rule-summary" :class="{'group-summary':rule.scope==='groups'}">{{manualSummary}}</p>
       <button class="rule-apply" :disabled="!rendered || (editingIndex === null && !editingBlock && rules.length >= 100)" @click="add">{{ t(editingIndex !== null || editingBlock ? 'filter.applyChanges' : 'filter.add') }}</button>
       </div>
     </section>
 
-      </section></div><div class="filter-step-actions"><button type="button" @click="editorTab='file'">← {{t('filter.workspace.tab.file')}}</button><button type="button" @click="editorTab='review'">{{t('filter.workspace.toReview')}} →</button></div>
+      </details></div><div class="filter-step-actions"><button type="button" @click="editorTab='file'">← {{t('filter.workspace.tab.file')}}</button><button type="button" @click="editorTab='review'">{{t('filter.workspace.toReview')}} →</button></div>
     </div>
     <div v-show="editorTab==='review'" id="filter-panel-review" class="filter-step-panel" role="tabpanel" aria-labelledby="filter-tab-review">
       <p v-if="sampleUnapplied" class="tool-description">{{t('filter.workspace.pendingSample')}}</p><p v-if="ruleMode==='manual' && rendered && pendingManualState()" class="tool-description">{{t('filter.workspace.pendingManual')}}</p>
