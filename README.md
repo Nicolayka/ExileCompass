@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nicolayka/Exile-Compass/actions/workflows/ci.yml"><img src="https://github.com/Nicolayka/Exile-Compass/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI Windows"></a>
+  <a href="https://github.com/Nicolayka/ExileCompass/actions/workflows/ci.yml"><img src="https://github.com/Nicolayka/ExileCompass/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI Windows"></a>
   <img src="https://img.shields.io/badge/OS-Windows_x64_%7C_x86-0078D4" alt="Windows x64 and x86">
   <img src="https://img.shields.io/badge/Game-Path_of_Exile_2-b69a62" alt="Path of Exile 2">
-  <img src="https://img.shields.io/badge/Development-0.1.8-35b8ba" alt="Development version 0.1.8">
+  <img src="https://img.shields.io/badge/Release-0.1.9-35b8ba" alt="Release version 0.1.9">
   <img src="https://img.shields.io/badge/Tauri_%2B_Vue-2_%7C_3-42b883" alt="Tauri 2 and Vue 3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license"></a>
   <a href="https://discord.gg/9kdv7sntmn"><img src="https://img.shields.io/badge/Discord-Community-5865F2" alt="Discord community"></a>
@@ -14,13 +14,13 @@
 
 # Exile Compass — Path of Exile 2 overlay
 
-<p align="center"><a href="#русский"><b>🇷🇺 Русский</b></a>&nbsp; · &nbsp;<a href="#english"><b>🇬🇧 English</b></a>&nbsp; · &nbsp;<a href="#screenshots"><b>🖼 Скриншоты / Screenshots</b></a>&nbsp; · &nbsp;<a href="guide/README.md"><b>📖 Руководства / Guides</b></a></p>
+<p align="center"><a href="#русский"><b>🇷🇺 Русский</b></a>&nbsp; · &nbsp;<a href="#english"><b>🇬🇧 English</b></a>&nbsp; · &nbsp;<a href="guide/README.md"><b>📖 Руководства / Guides</b></a></p>
 
 ## Русский
 
 **Exile Compass** (ранее **MarketRitual**) — бесплатный оверлей для **Path of Exile 2** на Windows x64 и x86. Торговля, экипировка, кампания и эндгейм в одном приложении поверх игры. Интерфейс на русском и английском, настраиваемые горячие клавиши, перемещаемые и закрепляемые окна, две темы оформления.
 
-[**Скачать для Windows**](https://github.com/Nicolayka/Exile-Compass/releases/latest) · [Начало работы](guide/ru/getting-started.md) · [Все руководства](guide/README.md)
+[**Скачать для Windows**](https://github.com/Nicolayka/ExileCompass/releases/latest) · [Начало работы](guide/ru/getting-started.md) · [Все руководства](guide/README.md)
 
 | Раздел | Что внутри |
 |---|---|
@@ -33,24 +33,11 @@
 
 Схемы всех генераций кампании пока в разработке. Опыт, валюта и убийства не считываются автоматически. Источники и ограничения описаны в руководствах.
 
-<table>
-<tr>
-<td align="center" width="50%"><a href="assets/readme/ru/gallery-price-result-018.png"><img src="assets/readme/ru/gallery-price-result-018.png" width="360" height="270" alt="Прайс-чек: сравнение значений"></a><br>Прайс-чек: сравнение значений</td>
-<td align="center" width="50%"><a href="assets/readme/ru/gallery-campaign-018.png"><img src="assets/readme/ru/gallery-campaign-018.png" width="360" height="270" alt="Каталог карт кампании"></a><br>Каталог карт кампании</td>
-</tr>
-<tr>
-<td align="center" width="50%"><a href="assets/readme/ru/gallery-trade-018.png"><img src="assets/readme/ru/gallery-trade-018.png" width="360" height="270" alt="Торговля и переписка"></a><br>Торговля и переписка</td>
-<td align="center" width="50%"><a href="assets/readme/ru/gallery-about-018.png"><img src="assets/readme/ru/gallery-about-018.png" width="360" height="270" alt="Обновления и сообщество"></a><br>Обновления и сообщество</td>
-</tr>
-</table>
-
-[Все скриншоты →](guide/screenshots.md#русский)
-
 ## English
 
 **Exile Compass** (formerly **MarketRitual**) is a free **Path of Exile 2** overlay for Windows x64 and x86. Trading, equipment, campaign and endgame tools in one companion, with Russian and English UI, custom hotkeys, movable and pinned windows, and two themes.
 
-[**Download for Windows**](https://github.com/Nicolayka/Exile-Compass/releases/latest) · [Getting started](guide/en/getting-started.md) · [All guides](guide/README.md)
+[**Download for Windows**](https://github.com/Nicolayka/ExileCompass/releases/latest) · [Getting started](guide/en/getting-started.md) · [All guides](guide/README.md)
 
 | Section | Features |
 |---|---|
@@ -63,26 +50,8 @@
 
 A complete verified campaign layout catalogue is still in development. Experience, currency and kills are not tracked automatically. See the guides for sources and limitations.
 
-<table>
-<tr>
-<td align="center" width="50%"><a href="assets/readme/en/gallery-price-result-018.png"><img src="assets/readme/en/gallery-price-result-018.png" width="360" height="270" alt="Price-check value comparison"></a><br>Price-check value comparison</td>
-<td align="center" width="50%"><a href="assets/readme/en/gallery-campaign-018.png"><img src="assets/readme/en/gallery-campaign-018.png" width="360" height="270" alt="Campaign map catalogue"></a><br>Campaign map catalogue</td>
-</tr>
-<tr>
-<td align="center" width="50%"><a href="assets/readme/en/gallery-trade-018.png"><img src="assets/readme/en/gallery-trade-018.png" width="360" height="270" alt="Trading and conversations"></a><br>Trading and conversations</td>
-<td align="center" width="50%"><a href="assets/readme/en/gallery-about-018.png"><img src="assets/readme/en/gallery-about-018.png" width="360" height="270" alt="Updates and community"></a><br>Updates and community</td>
-</tr>
-</table>
-
-[All screenshots →](guide/screenshots.md#english)
-
-<a id="screenshots"></a>
-## Скриншоты / Screenshots
-
-[Все скриншоты на русском](guide/screenshots.md#русский) · [All screenshots in English](guide/screenshots.md#english)
-
 ## Ссылки / Links
 
-[Releases](https://github.com/Nicolayka/Exile-Compass/releases) · [Issues](https://github.com/Nicolayka/Exile-Compass/issues) · [Discord](https://discord.gg/9kdv7sntmn) · [Development](guide/development.md)
+[Releases](https://github.com/Nicolayka/ExileCompass/releases) · [Issues](https://github.com/Nicolayka/ExileCompass/issues) · [Discord](https://discord.gg/9kdv7sntmn) · [Development](guide/development.md)
 
 Разработчик / Developer: **Nicolayka**. [MIT](LICENSE). Sources and licences for bundled third-party components are available in the app’s About page. Game materials belong to Grinding Gear Games.
