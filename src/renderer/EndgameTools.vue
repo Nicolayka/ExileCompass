@@ -9,8 +9,9 @@ import TrialRoomEffects from './TrialRoomEffects.vue';
 import { sekhemaCatalog, sekhemaEntry, sekhemaText } from '../core/features/sekhema-catalog';
 import type { Lang } from '../shared/types';
 import type { TrialScanImage } from '../shared/ipc';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { predecessors, trialRoute, type EndgameSettings, type TrialRoom } from '../core/features/endgame';
+import type { SekhemaTooltip } from '../core/features/sekhema-tooltip';
 
 const props = withDefaults(defineProps<{ section?: string; language?: Lang; t: (key: string, vars?: Record<string, string | number>) => string; initialTrialCapture?:TrialScanImage }>(), { section: 'endgame', language: 'ru' });
 const roomTypes = sekhemaCatalog.filter(entry => entry.category === 'room');
@@ -23,6 +24,39 @@ const destination = ref<number>();
 const target = computed(() => model.value.trialRooms.some(room => room.id === destination.value)
   ? destination.value! : model.value.trialRooms.at(-1)?.id);
 const plan = computed(() => target.value === undefined ? null : trialRoute(model.value.trialRooms, target.value));
+const readingRoom = ref<number>();
+const readStatus = ref<{ id: number; key: string }>();
+const tooltip = ref<{ room: TrialRoom; data: SekhemaTooltip }>();
+let active = true;
+onBeforeUnmount(() => { active = false; });
+
+async function readRoomTooltip(room: TrialRoom) {
+  if (readingRoom.value !== undefined || !windowApi.captureTrialRoomTooltip) return;
+  readingRoom.value = room.id;
+  tooltip.value = undefined;
+  readStatus.value = undefined;
+  try {
+    const data = await windowApi.captureTrialRoomTooltip();
+    if (!active || !model.value.trialRooms.includes(room)) return;
+    if (data) tooltip.value = { room, data };
+    else readStatus.value = { id: room.id, key: data === '' ? 'endgame.scan.progress.cancelled' : 'sekhema.tooltip.unreadable' };
+  } catch {
+    if (active) readStatus.value = { id: room.id, key: 'sekhema.tooltip.unreadable' };
+  } finally { readingRoom.value = undefined; }
+}
+
+function applyRoomTooltip(room: TrialRoom) {
+  const preview = tooltip.value;
+  if (!preview || preview.room !== room || !model.value.trialRooms.includes(room)) return;
+  room.typeId = preview.data.typeId;
+  room.effects = [...new Set([...(room.effects ?? []), ...preview.data.effects])].slice(0, 24);
+  tooltip.value = undefined;
+}
+
+function catalogName(id: string) {
+  const entry = sekhemaEntry(id);
+  return entry ? sekhemaText(entry, props.language).name : id;
+}
 
 function addRoom() {
   const rooms = model.value.trialRooms;
@@ -67,6 +101,7 @@ function removeRoom(room: TrialRoom) {
             @apply="model.trialRooms = $event; destination = undefined" />
           <button :disabled="!model.trialRooms.length || plan?.invalidRoom !== undefined" @click="windowApi.showTrialPlan?.(JSON.parse(JSON.stringify(model.trialRooms)))">{{ t('trialLive.open') }}</button>
           <p class="muted">{{ t('endgame.trial.help') }}</p>
+          <p v-if="model.trialRooms.length && windowApi.captureTrialRoomTooltip" class="muted">{{ t('sekhema.tooltip.help') }}</p>
           <fieldset v-for="room in model.trialRooms" :key="room.id" class="trial-room">
             <legend>{{ t('endgame.trial.room', { id: room.id }) }}</legend>
             <label>{{ t('endgame.trial.name') }}<input v-model="room.name" maxlength="80" /></label>
@@ -75,6 +110,21 @@ function removeRoom(room: TrialRoom) {
             <label class="trial-blocked"><input v-model="room.blocked" type="checkbox" />{{ t('endgame.trial.blocked') }}</label>
             <button type="button" class="trial-remove" :aria-label="t('endgame.trial.remove', { id: room.id })" @click="removeRoom(room)">×</button>
             <TrialRoomEffects :model-value="room.effects??[]" :language="language" :t="t" @update:model-value="room.effects=$event" />
+            <div v-if="windowApi.captureTrialRoomTooltip" class="trial-tooltip-reader">
+              <button type="button" :disabled="readingRoom !== undefined" @click="readRoomTooltip(room)">{{ t(readingRoom === room.id ? 'sekhema.tooltip.reading' : 'sekhema.tooltip.read') }}</button>
+              <button v-if="readingRoom === room.id" type="button" @click="windowApi.cancelToolCapture?.()">{{ t('capture.cancel') }}</button>
+              <p v-if="readStatus?.id === room.id" role="status">{{ t(readStatus.key) }}</p>
+              <div v-if="tooltip?.room === room" class="companion-entry">
+                <strong>{{ catalogName(tooltip.data.typeId) }}</strong>
+                <ul v-if="tooltip.data.effects.length"><li v-for="id in tooltip.data.effects" :key="id">{{ catalogName(id) }}</li></ul>
+                <p v-else class="muted">{{ t('sekhema.tooltip.noEffects') }}</p>
+                <p v-for="line in tooltip.data.unrecognized" :key="line" class="warn">{{ t('sekhema.tooltip.unknown', { line }) }}</p>
+                <div class="companion-actions">
+                  <button type="button" @click="applyRoomTooltip(room)">{{ t('sekhema.tooltip.apply') }}</button>
+                  <button type="button" @click="tooltip = undefined">{{ t('capture.cancel') }}</button>
+                </div>
+              </div>
+            </div>
           </fieldset>
           <div class="trial-toolbar">
             <button type="button" :disabled="model.trialRooms.length >= 40" @click="addRoom">{{ t('endgame.trial.add') }}</button>
@@ -117,6 +167,9 @@ function removeRoom(room: TrialRoom) {
 </template>
 
 <style scoped>
+.trial-tooltip-reader { flex: 1 1 100%; }
+.trial-tooltip-reader > button { margin: 3px 6px 6px 0; }
+.trial-tooltip-reader .companion-entry { margin-top: 4px; }
 .sekhema-tools { display:grid;gap:8px;min-width:0; }
 .relics-settings-list { display:grid;gap:8px;padding:8px 12px 12px 18px;min-width:0; }
 .waystone-settings textarea { width: 100%; resize: vertical; font: inherit; color: inherit; background: #10151b; border: 1px solid #394554; padding: 6px; border-radius: 4px; }

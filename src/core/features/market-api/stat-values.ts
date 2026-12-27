@@ -1,10 +1,14 @@
 import {fixedValueStat} from '../price-check/item-sources';
 import { itemTextSegments } from '../price-check/item-text';
 export const stripTradeStatScope = (text:string) => text.replace(/\s*\((?:Local|На предмете|Global|Общее|Jewel|Самоцвет|Charm|Оберег|Flask|Флакон|Gold Piles|Кучи золота)\)\s*$/iu, '');
+// The trade catalogue includes enumerated modifiers such as Affinity.
+export const tradeStatId = /^[a-z]+\.[a-zA-Z0-9_]+(?:\|\d+)?$/u;
 const normalized = (text: string) => text.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase();
 /** The trade template uses singular nouns even when the copied roll is plural. */
 export function normalizeStatText(text: string): string {
-  return normalized(stripTradeStatScope(fixedValueStat(text).text))
+  return normalized(stripTradeStatScope(fixedValueStat(text).text.replace(/\s*\((?:rune|руна)\)\s*$/iu, '').replace(/\s*\((?:\.{3}|…)\)\s*$/u, '')))
+    .replace(/(?<=[\d#])\s+секунд(?:а|ы|у|ой|\(-?[а-яё]+\)|\(-1\))?(?=\s|$)/gu, ' секунда')
+    .replace(/(?<=[\d#])\s+seconds(?=\s|$)/gu, ' second')
     .replace(/(?<=[\d#])\s+(?:ячейку|ячейки|ячеек) для оберегов(?=\s|$)/gu, ' ячейку для оберегов')
     .replace(/(?<=[\d#])\s+charm slots\b/gu, ' charm slot');
 }

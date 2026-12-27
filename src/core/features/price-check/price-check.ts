@@ -1,11 +1,11 @@
 import { searchByRarity, fetchRarityPage, type PriceSearchResult, type PagedTradeClient } from './rarity-search';
 import type { SelectedStat } from '../market-api/stat-catalog';
-import type { BaseCatalog } from '../market-api/base-catalog';
+import { bundledCatalog, type BaseCatalog } from '../market-api/base-catalog';
 import { buildSearchQuery, type BuildOptions, type PriceSort, type PriceOrder } from '../market-api/query';
 import type { SearchBody, TradeListing } from '../market-api/types';
 import { TradeApiError } from '../market-api/client';
 import { priceStats, type PriceStats } from './price-stats';
-import { parseItemString, type ParsedItem } from './item-parser';
+import { parseItemString, qualityBaseType, type ParsedItem } from './item-parser';
 import {questItemHint} from '../quest-items';
 import { accountKey } from './search-tools';
 
@@ -77,7 +77,10 @@ export async function runPriceCheck(options: PriceCheckOptions): Promise<PriceCh
   }
 
   const item = options.marketItem ?? parseItemString(text, options.catalog);
-  if (options.baseType) item.baseType = options.baseType;
+  if (options.baseType) {
+    const hasQuality = item.properties.some(property => /^(?:Quality|Качество)$/u.test(property.label) && Number.parseFloat(property.value.replace(',', '.')) > 0);
+    item.baseType = hasQuality ? qualityBaseType(options.baseType, options.catalog?.locale === item.locale ? options.catalog : bundledCatalog(item.locale), item.itemClass) : options.baseType;
+  }
   if(questItemHint(item))return {kind:'quest-item',item};
   if(options.statMatch==='count'&&options.selectedStats?.some(stat=>stat.alternativeIds?.length))return {kind:'error',where:'search',message:item.locale==='ru'?'Для объединённых вариантов свойств используйте поиск по всем выбранным свойствам.':'Use match-all for grouped modifier alternatives.'};
   if (item.itemClass === 'unknown' || item.baseType === 'unknown') {

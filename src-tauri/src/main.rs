@@ -71,9 +71,12 @@ fn window_event(app: &tauri::AppHandle, label: &str, event: &str) {
         json!({"kind":"window-event", "label":label, "event":event}),
     );
 }
+fn application_window(label: &str) -> bool {
+    matches!(label, "overlay" | "settings" | "builds")
+}
 #[tauri::command]
 async fn backend_ready(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
-    if !matches!(window.label(), "overlay" | "settings") {
+    if !application_window(window.label()) {
         return Err("Unknown window".into());
     }
     loop {
@@ -107,7 +110,7 @@ async fn application_call(
     channel: String,
     args: Vec<Value>,
 ) -> Result<Value, String> {
-    if !matches!(window.label(), "overlay" | "settings")
+    if !application_window(window.label())
         || channel.len() > 128
         || args.len() > 8
         || serde_json::to_vec(&args).map_err(|e| e.to_string())?.len() > 512_000
@@ -206,7 +209,7 @@ fn desktop(app: &tauri::AppHandle) -> Result<Value, String> {
 }
 fn window_operation(app: &tauri::AppHandle, args: &Value) -> Result<Value, String> {
     let label = args["label"].as_str().ok_or("Missing window")?;
-    if !matches!(label, "settings" | "overlay") {
+    if !application_window(label) {
         return Err("Unknown window".into());
     }
     let window = app.get_webview_window(label).ok_or("Window unavailable")?;
@@ -237,6 +240,16 @@ fn window_operation(app: &tauri::AppHandle, args: &Value) -> Result<Value, Strin
             {
                 return Err("Invalid window bounds".into());
             }
+            if action == "configure" {
+                if let (Some(min_width), Some(min_height)) =
+                    (bounds["minWidth"].as_f64(), bounds["minHeight"].as_f64())
+                {
+                    if min_width.is_finite() && min_height.is_finite() && min_width > 0.0 && min_height > 0.0 {
+                        window.set_min_size(Some(tauri::LogicalSize::new(min_width, min_height)))
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+            }
             window
                 .set_size(tauri::PhysicalSize::new(
                     (width * scale).round() as u32,
@@ -252,6 +265,9 @@ fn window_operation(app: &tauri::AppHandle, args: &Value) -> Result<Value, Strin
                     .map_err(|e| e.to_string())?;
             }
             if action == "configure" {
+                if let Some(title) = bounds["title"].as_str().filter(|title| title.len() <= 200) {
+                    window.set_title(title).map_err(|e| e.to_string())?;
+                }
                 app.state::<Backend>()
                     .active
                     .lock()
@@ -261,7 +277,7 @@ fn window_operation(app: &tauri::AppHandle, args: &Value) -> Result<Value, Strin
         }
         "show" => {
             window.show().map_err(|e| e.to_string())?;
-            if label == "settings" {
+            if label != "overlay" {
                 window.set_focus().map_err(|e| e.to_string())?;
             }
         }
@@ -328,7 +344,7 @@ fn dispatch(app: &tauri::AppHandle, request: Value) -> Result<Value, String> {
         "window" => window_operation(app, args),
         "emit" => {
             let label = args["label"].as_str().ok_or("Missing window")?;
-            if !matches!(label, "settings" | "overlay") {
+            if !application_window(label) {
                 return Err("Unknown window".into());
             }
             app.emit_to(
@@ -743,6 +759,13 @@ mod tests {
         assert!(read_service_line(&mut reader).is_err());
     }
 
+    #[test]
+    fn build_editor_is_an_application_window() {
+        assert!(application_window("builds"));
+        assert!(application_window("settings"));
+        assert!(application_window("overlay"));
+        assert!(!application_window("external"));
+    }
     #[test]
     fn hit_regions_are_bounded() {
         assert!(Rect {

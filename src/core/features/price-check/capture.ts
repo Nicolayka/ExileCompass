@@ -17,7 +17,7 @@ export type CapturePort = {
   wait: (ms: number) => Promise<void>;
 };
 
-function contextError(initial: CaptureTarget, current: CaptureTarget | null): CaptureError | null {
+export function captureContextError(initial: CaptureTarget, current: CaptureTarget | null): CaptureError | null {
   if (!current) return 'focus-lost';
   if (current.identity !== initial.identity || current.processId !== initial.processId ||
     ['x', 'y', 'width', 'height'].some(key => current.bounds[key as keyof Rect] !== initial.bounds[key as keyof Rect])) return 'target-changed';
@@ -29,7 +29,7 @@ function contextError(initial: CaptureTarget, current: CaptureTarget | null): Ca
 export async function captureHoveredItem(port: CapturePort): Promise<CaptureResult> {
   let initial: CaptureTarget | null = null;
   const failure = (code: CaptureError): CaptureResult => ({ kind: 'error', code, ...(initial ? { target: initial } : {}) });
-  const check = (): CaptureError | null => !port.enabled() ? 'disabled' : contextError(initial!, port.target());
+  const check = (): CaptureError | null => !port.enabled() ? 'disabled' : captureContextError(initial!, port.target());
   try {
     if (!port.enabled()) return failure('disabled');
     initial = port.target();

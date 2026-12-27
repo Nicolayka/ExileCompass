@@ -1,3 +1,4 @@
+import type { TradeButtonLayouts } from '../core/features/offers/button-layout';
 import type { DownloadState } from '../core/features/updates/github-downloads';
 import type { NotificationAudio } from './notification-sound';
 import type { UpdateState } from '../core/features/updates/github-releases';
@@ -27,6 +28,7 @@ export type TradeState = OfferSnapshot & {
   logStatus: 'disabled' | 'waiting' | 'reading' | 'error';
   doNotDisturb: boolean;
   showTradeConversation?: boolean;
+  tradeButtons?: TradeButtonLayouts;
   sound: NotificationAudio;
   notify: boolean;
   newOfferId?: string;
@@ -88,6 +90,8 @@ export type TrialScanImage = {
 };
 
 export type PriceCheckView = {
+  groundItem?: boolean;
+  groundChoices?: string[];
   marketSearch?: boolean;
   marketImported?: boolean;
   league?: string;
@@ -105,7 +109,7 @@ export type PriceCheckView = {
   appliedStats?: number;
   searchVersion?: number;
   totalMatches?: number | null;
-  state: 'quest-item' | 'copy-error' | 'disabled' | 'ok' | 'empty' | 'not-item' | 'no-results' | 'rate' | 'error';
+  state: 'quest-item' | 'copy-error' | 'disabled' | 'ok' | 'empty' | 'not-item' | 'no-results' | 'rate' | 'error' | 'ground-ready' | 'ground-choice' | 'ground-unreadable';
   ranAt: number;
   /** Точка появления панели в координатах окна оверлея — там, где был курсор при вызове. */
   at?: { x: number; y: number };
@@ -156,6 +160,7 @@ export const IpcChannel = {
   leagues: 'trade:leagues',
   supportOpen: 'app:support-open',
   campaignContributionOpen:'campaign:contribution-open',
+  buildFeedbackOpen: 'builds:feedback-open',
   stashFramePreview: 'stash-frame:preview',
   stashFrameEdit: 'stash-frame:edit',
   stashFrameChanged: 'stash-frame:changed',
@@ -190,8 +195,12 @@ export const IpcChannel = {
   filterPreset: 'filter:preset',
   filterSourceOpen: 'filter:source-open',
   cloneFramesRead: 'clone:frames-read',
+  cloneFrameDrag:'clone:drag',
+  cloneFrameDragChanged:'clone:drag-changed',
+  cloneFrameDragCancel:'clone:drag-cancel',
   trialPlan: 'trial:plan',
   trialScanCapture: 'trial:scan-capture',
+  trialReadTooltip: 'trial:read-tooltip',
   trialScanImage: 'trial:scan-image',
   trialMapWatch: 'trial:map-watch',
   trialMapVisibility: 'trial:map-visibility',
@@ -222,6 +231,7 @@ export const IpcChannel = {
   moduleShortcut: 'overlay:module-shortcut',
   trialScreen: 'trial:screen',
   cloneFrameCapture: 'clone-frames:capture',
+  skillNameCapture: 'clone-frames:skill-name',
   templeProject:'temple:project',
   templeExport:'temple:export',
   campaignSampleInfo: 'campaign:samples-info',
@@ -231,6 +241,7 @@ export const IpcChannel = {
   campaignSampleArm: 'campaign:sample-arm',
   campaignSampleResult: 'campaign:sample-result',
   campaignCatalogSourceOpen: 'campaign:catalog-source-open',
+  buildCatalogueSourceOpen: 'builds:catalogue-source-open',
   campaignCatalog: 'campaign:catalog',
   campaignCatalogRead: 'campaign:catalog-read',
   campaignCatalogInstall: 'campaign:catalog-install',
@@ -261,6 +272,12 @@ export const IpcChannel = {
   gameFilesSet: 'settings:game-files',
   gameDirPick: 'settings:game-dir-pick',
   settingsWindowOpen: 'settings:window',
+  buildsWindowOpen: 'builds:window',
+  pob2Status: 'pob2:status',
+  pob2Connect: 'pob2:connect',
+  pob2Calculate: 'pob2:calculate',
+  buildImportSource: 'builds:import-source',
+  buildExport: 'builds:export',
   panelPositionSet: 'panel:position',
   overlayVisible: 'overlay:visible',
   overlayInteractive: 'overlay:interactive',
@@ -302,6 +319,7 @@ export type SettingsView = {
   stashTabs: StashTabProfile[];
   doNotDisturb: boolean;
   showTradeConversation?: boolean;
+  tradeButtons?: TradeButtonLayouts;
   sound: NotificationAudio;
   windowCorrection: WindowCorrection;
   showWindowFrame: boolean;
@@ -322,8 +340,11 @@ export type SettingsView = {
   priceMaxListings: number;
   priceStatus: 'any' | 'online' | 'onlineleague';
   pricePlacement: 'center' | 'cursor';
+  priceWindowOpacity?: number | null;
   priceMarkerAppearance?: import('./price-marker').PriceMarkerAppearance;
   cloneFrames?: import('../core/features/clone-frames').CloneFrame[];
+  cloneFramesEnabled?: boolean;
+  cloneFramesOpacity?: number;
   priceShowSourceValues?: boolean;
   priceHighlightSelectedStats?: boolean;
   panels: Record<string, PanelPlacement>;
@@ -342,6 +363,7 @@ export type SettingsPatch = Partial<{
   stashTabs: StashTabProfile[];
   doNotDisturb: boolean;
   showTradeConversation: boolean;
+  tradeButtons: TradeButtonLayouts;
   sound: NotificationAudio;
   windowCorrection: WindowCorrection;
   showWindowFrame: boolean;
@@ -361,8 +383,11 @@ export type SettingsPatch = Partial<{
   priceMaxListings: number;
   priceStatus: 'any' | 'online' | 'onlineleague';
   pricePlacement: 'center' | 'cursor';
+  priceWindowOpacity?: number | null;
   priceMarkerAppearance?: import('./price-marker').PriceMarkerAppearance;
   cloneFrames?: import('../core/features/clone-frames').CloneFrame[];
+  cloneFramesEnabled?: boolean;
+  cloneFramesOpacity?: number;
   priceShowSourceValues?: boolean;
   priceHighlightSelectedStats?: boolean;
 }>;
@@ -374,6 +399,7 @@ export type BaseCatalogView = { locale: Lang; count: number; updatedAt: number; 
 
 export type OverlayApi = {
   openCampaignCatalogSource?: () => Promise<void>;
+  openBuildCatalogueSource?: () => Promise<void>;
   readCloneFrames?: () => Promise<import('../core/features/clone-frames').CloneFrameImage[]>;
   campaignCatalog?: () => Promise<import('../core/features/campaign-catalog').CampaignCatalog | null>;
   readCampaignCatalog?: (areaId: string, key: string) => Promise<{ image?: string; document?: import('../core/features/campaign-map-document').CampaignMapDocument }>;
@@ -398,9 +424,10 @@ export type OverlayApi = {
   openUpdate: () => Promise<void>;
   openProject?: () => Promise<void>;
   onUpdateAvailable: (handler: (state: UpdateState) => void) => void;
-  browsePrice: (id: string, version: number, options: { page?: number; sort?: import('../core/features/market-api/query').PriceSort; order?: import('../core/features/market-api/query').PriceOrder }) => Promise<{ ok: boolean; code: string }>;
+  browsePrice: (id: string, version: number, options: { page?: number; sort?: import('../core/features/market-api/query').PriceSort; order?: import('../core/features/market-api/query').PriceOrder; groundChoice?: number }) => Promise<{ ok: boolean; code: string }>;
   openSupport: () => Promise<void>;
   openCampaignContribution?:(target:import('./community').CampaignContributionTarget)=>Promise<void>;
+  openBuildFeedback: (target: import('./community').BuildFeedbackTarget) => Promise<void>;
   leagues: (lang: Lang, refresh?: boolean) => Promise<{ entries: import('../core/features/market-api/leagues').League[]; detected: string | null; stale: boolean }>;
   whisperPrice: (checkId: string, version: number, listingId: string) => Promise<import('../core/features/price-check/whisper').WhisperResult>;
   setPricePanelBounds: (id: string, rect: Rect | null) => Promise<void>;
@@ -455,12 +482,23 @@ export type OverlayApi = {
   showUtility?: (name: 'inventory' | 'instilling' | 'ritual' | 'quick' | 'history' | 'gear' | 'layouts' | 'sales' | 'stashSearch' | 'expedition' | 'temple') => Promise<void>;
   onUtility?: (handler: (name: 'inventory' | 'instilling' | 'ritual' | 'quick' | 'history' | 'gear' | 'layouts' | 'sales' | 'stashSearch' | 'expedition' | 'temple') => void) => void;
   cancelToolCapture?: () => Promise<void>;
+  openBuildsWindow?: () => Promise<void>;
+  pob2Status?: () => Promise<import('./pob2').Pob2Status>;
+  pob2Connect?: () => Promise<import('./pob2').Pob2Status | null>;
+  pob2Calculate?: (request: import('./pob2').Pob2Request) => Promise<import('./pob2').Pob2Result>;
+  loadBuildSource?: (source: string) => Promise<string>;
+  exportBuild?: (profile: import('../core/features/build-profile').BuildProfile) => Promise<string | null>;
   captureCraftItem?: () => Promise<{ ok: true; text: string } | { ok: false; code: CaptureError }>;
   projectTemple?: (plan:import('../core/features/temple').TemplePlan,candidate?:import('../core/features/temple').TempleRoomId)=>Promise<void>;
   onTempleProjection?: (handler:(value:{plan:import('../core/features/temple').TemplePlan;candidate?:import('../core/features/temple').TempleRoomId})=>void)=>(()=>void);
   exportTemple?: (document:import('../core/features/temple-document').TempleDocument)=>Promise<string|null>;
-  captureCloneFrameSource?: () => Promise<import('../core/features/clone-frames').CloneFrameCapture | null>;
+  dragCloneFrames?: (request:import('../core/features/clone-frame-drag').CloneFrameDragRequest)=>Promise<import('../core/features/clone-frames').CloneFrame[]|null>;
+  onCloneFrameDrag?: (handler:(state:import('../core/features/clone-frame-drag').CloneFrameDragView|null)=>void)=>(()=>void);
+  cancelCloneFrameDrag?: ()=>Promise<void>;
+  captureSkillName?: () => Promise<string | null>;
+  captureCloneFrameSource?: (recalibrate?: boolean) => Promise<import('../core/features/clone-frames').CloneFrameCapture | null>;
   captureTrialScreen?: (area?:import('../core/features/trial-capture-area').TrialCaptureArea, kind?:'temple'|'relic-altar'|'clone-frames') => Promise<string | null>;
+  captureTrialRoomTooltip?: () => Promise<import('../core/features/sekhema-tooltip').SekhemaTooltip | '' | null>;
   campaignSampleInfo?: () => Promise<{folder:string;count:number;latest?:string;area?:import('../core/features/trial-capture-area').TrialCaptureArea}>;
   saveCampaignMosaic?: (sampleId:string,mosaic:import('../core/features/campaign-mosaic').CampaignMosaic) => Promise<string>;
   showCampaignMosaic?: (sampleId:string) => Promise<void>;

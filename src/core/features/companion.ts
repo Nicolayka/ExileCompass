@@ -1,3 +1,4 @@
+import { validStoredBuildProfile, saveBuildProfile, type BuildProfile } from './build-profile';
 import {validTempleLibrary,type SavedTemple} from './temple-document';
 import {validTemple,type TemplePlan} from './temple';
 import { validSearchPresets, type SearchPreset } from './stash-search';
@@ -8,7 +9,9 @@ export type RememberedItem={id:string;text:string;at:number};
 export type GearTarget={id:string;label:string;value:number};
 export type WindowLayout={id:string;name:string;panels:Record<string,PanelPlacement>;pins:Record<string,boolean>};
 export type ConfirmedSale={id:string;key:string;item:string;buyer:string;amount:number;currency:string;league:string;at:number;waitMs:number;category:string};
-export type CompanionState={templePlans?:SavedTemple[];temple?:TemplePlan;gearManualBonusIds?:string[];gearBonusIds?:string[];searchPresets?:SearchPreset[];expedition?:ExpeditionPlan;version:1;activeLayout?:string;history:RememberedItem[];gear:Record<string,string>;targets:GearTarget[];budget:{amount:number;currency:string};layouts:WindowLayout[];sales:ConfirmedSale[]};
+export type CompanionState={builds?:BuildProfile[];buildItems?:RememberedItem[];templePlans?:SavedTemple[];temple?:TemplePlan;gearManualBonusIds?:string[];gearBonusIds?:string[];searchPresets?:SearchPreset[];expedition?:ExpeditionPlan;version:1;activeLayout?:string;history:RememberedItem[];gear:Record<string,string>;targets:GearTarget[];budget:{amount:number;currency:string};layouts:WindowLayout[];sales:ConfirmedSale[]};
+const buildItemLimit = 2000;
+const buildItemTextLimit = 750_000;
 export const emptyCompanion=():CompanionState=>({version:1,history:[],gear:{},targets:[],budget:{amount:10,currency:'exalted'},layouts:[],sales:[]});
 export function validItemText(text:unknown):text is string {if(typeof text!=='string'||text.length>24000||!text.trim()||!/^(?:Класс предмета|Item Class)\s*:\s*.+$/mu.test(text)||!/^(?:Редкость|Rarity)\s*:\s*.+$/mu.test(text))return false;const i=parseItemString(text);return !!i.itemClass&&!!i.rarity&&!!i.baseType;}
 export function rememberItem(state:CompanionState,text:string,id:string,at:number):void {
@@ -22,6 +25,7 @@ export function validPanels(panels:unknown):panels is Record<string,PanelPlaceme
 }
 export function validateCompanion(s:unknown):asserts s is CompanionState {
  if(!s||typeof s!=='object')throw Error('Invalid data');const d=s as CompanionState;
+ if(d.builds!==undefined&&(!Array.isArray(d.builds)||d.builds.length>8||new Set(d.builds.map(build=>build?.id)).size!==d.builds.length||!d.builds.every(validStoredBuildProfile)))throw Error('Invalid builds');
  if(d.searchPresets!==undefined&&!validSearchPresets(d.searchPresets))throw Error('Invalid search presets');
  if(d.templePlans!==undefined&&!validTempleLibrary(d.templePlans))throw Error('Invalid temple library');
  if(d.temple!==undefined&&!validTemple(d.temple))throw Error('Invalid temple');
@@ -31,12 +35,18 @@ export function validateCompanion(s:unknown):asserts s is CompanionState {
  if(d.gearBonusIds!==undefined&&(!Array.isArray(d.gearBonusIds)||d.gearBonusIds.length>20||new Set(d.gearBonusIds).size!==d.gearBonusIds.length||!d.gearBonusIds.every(id=>text(id,120))))throw Error('Invalid gear bonuses');
  if(d.gearManualBonusIds!==undefined&&(!Array.isArray(d.gearManualBonusIds)||d.gearManualBonusIds.length>20||new Set(d.gearManualBonusIds).size!==d.gearManualBonusIds.length||!d.gearManualBonusIds.every(id=>text(id,120))))throw Error('Invalid manual gear bonuses');
  if(!d.history.every(i=>i&&text(i.id,80)&&finite(i.at)&&validItemText(i.text)))throw Error('Invalid item history');
+ if(d.buildItems!==undefined&&(!Array.isArray(d.buildItems)||d.buildItems.length>buildItemLimit||
+   !d.buildItems.every(i=>i&&text(i.id,80)&&finite(i.at)&&validItemText(i.text))||
+   new Set(d.buildItems.map(i=>i.id)).size!==d.buildItems.length||
+   new TextEncoder().encode(JSON.stringify(d.buildItems)).length>buildItemTextLimit))throw Error('build.itemCatalogLimit');
  if(!d.gear||typeof d.gear!=='object'||Array.isArray(d.gear)||Object.keys(d.gear).length>24||!Object.entries(d.gear).every(([key,value])=>/^[a-z][a-z0-9]{0,30}$/u.test(key)&&validItemText(value)))throw Error('Invalid gear');
  if(!d.targets.every(t=>t&&text(t.id,120)&&text(t.label,500)&&finite(t.value)&&Math.abs(t.value)<=1e9)||!d.budget||!finite(d.budget.amount)||d.budget.amount<0||!text(d.budget.currency,80))throw Error('Invalid goals');
  if(!d.layouts.every(l=>l&&text(l.id,80)&&text(l.name,80)&&validPanels(l.panels)&&l.pins&&Object.entries(l.pins).length<=50&&Object.entries(l.pins).every(([k,v])=>/^[a-z][a-zA-Z0-9]{0,40}$/u.test(k)&&typeof v==='boolean')))throw Error('Invalid layouts');
  if(!d.sales.every(s=>s&&text(s.id,80)&&text(s.key,1000)&&text(s.item,1000)&&text(s.buyer,200)&&finite(s.amount)&&s.amount>=0&&text(s.currency,80)&&text(s.league,200)&&finite(s.at)&&finite(s.waitMs)&&s.waitMs>=0&&text(s.category,200)))throw Error('Invalid sales');
 }
 export type CompanionCommand =
+ | {type:'build-save';profile:BuildProfile;expectedRevision:number}|{type:'build-remove';id:string;expectedRevision:number}
+ | {type:'build-item-save';text:string}|{type:'build-item-remove';id:string}
  | {type:'temple-save';name:string;plan:TemplePlan;id?:string}|{type:'temple-remove';id:string}
  | {type:'temple';plan:TemplePlan}
  | {type:'search-presets';presets:SearchPreset[]}|{type:'expedition';plan:ExpeditionPlan}
@@ -47,6 +57,15 @@ export type CompanionCommand =
 export function changeCompanion(previous:CompanionState,command:CompanionCommand,id:string):CompanionState {
  const s=structuredClone(previous);
  switch(command.type){
+  case 'build-save':s.builds=saveBuildProfile(s.builds??[],command.profile,command.expectedRevision);break;
+  case 'build-remove':{const build=s.builds?.find(entry=>entry.id===command.id);if(!build||build.revision!==command.expectedRevision)throw Error('build.conflict');s.builds=s.builds!.filter(entry=>entry.id!==command.id);break;}
+  case 'build-item-save':{
+   if(!validItemText(command.text))throw Error('Invalid item');
+   const items=s.buildItems??[];
+   if(!items.some(item=>item.text===command.text))s.buildItems=[{id,text:command.text,at:Date.now()},...items];
+   break;
+  }
+  case 'build-item-remove':s.buildItems=s.buildItems?.filter(item=>item.id!==command.id);break;
   case 'search-presets':s.searchPresets=command.presets;break;
   case 'temple-save':{const plans=s.templePlans??[];if(command.id&&!plans.some(p=>p.id===command.id))throw Error('Missing temple');const entry={id:command.id??id,name:command.name.trim(),plan:command.plan};s.templePlans=command.id?plans.map(p=>p.id===command.id?entry:p):[...plans,entry];break;}
   case 'temple-remove':s.templePlans=(s.templePlans??[]).filter(p=>p.id!==command.id);break;

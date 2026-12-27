@@ -1,6 +1,7 @@
-export type ItemSourceKind = 'implicit' | 'explicit' | 'unique';
+export type ItemSourceKind = 'implicit' | 'explicit' | 'unique' | 'rune';
 /** Advanced-copy group labels describe subsequent modifiers, not separate stats. */
 export function itemSourceHeader(text: string): ItemSourceKind | undefined {
+  if (/^\{\s*(Rune Modifier|Руническое свойство|Модификатор руны)(?=\s|\})/iu.test(text)) return 'rune';
   if (/^\{\s*(Уникальное свойство|Уникальный модификатор|Unique Modifier)(?=\s|\})/iu.test(text)) return 'unique';
   if (/^\{\s*(Собственное свойство|Implicit Modifier)(?=\s|\})/iu.test(text)) return 'implicit';
   if (/^\{\s*(Префикс|Суффикс|Prefix Modifier|Suffix Modifier)(?=\s|\})/iu.test(text)) return 'explicit';
@@ -14,7 +15,8 @@ export function itemSourceKinds(raw: string): Map<number, ItemSourceKind> {
     if (/^-{4,}$/.test(line)) { current = undefined; return; }
     const header = itemSourceHeader(line);
     if (header) { current = header; return; }
-    if (current && line) result.set(index, current);
+    if (/\((?:rune|руна)\)(?:\s*[—–].*)?\s*$/iu.test(line)) result.set(index, 'rune');
+    else if (current && line) result.set(index, current);
   });
   return result;
 }

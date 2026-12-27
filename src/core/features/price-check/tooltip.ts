@@ -38,6 +38,10 @@ function resolveFrameType(item: Record<string, any>): string | null {
 
 export type TooltipSegment = { text: string; tone: 'label' | 'value' | 'augmented' | 'unmet' };
 export type TooltipLine = { text: string; kind: 'name' | 'type' | 'property' | 'requirement' | 'mod' | 'skill' | 'meta' | 'note'; segments?: TooltipSegment[]; affix?: 'prefix' | 'suffix' | 'implicit'; statId?: string };
+export type CopiedTooltipLine = TooltipLine & {
+  group?: 'prefix' | 'suffix' | 'implicit' | 'rune' | 'unique' | 'corruption' | 'flavour' | 'corrupted';
+  annotation?: string;
+};
 
 export function listingAffix(parts: readonly { tier?: unknown }[]): { kind: 'prefix' | 'suffix'; tier?: number } | undefined {
   const tiers = parts.map(part => typeof part?.tier === 'string' ? /^([PS])(\d+)$/iu.exec(part.tier) : null);
@@ -49,7 +53,7 @@ export function listingAffix(parts: readonly { tier?: unknown }[]): { kind: 'pre
 }
 
 export type ItemTooltip = {
-  lines: TooltipLine[];
+  lines: CopiedTooltipLine[];
   /** Тип рамки из ответа сайта: Rare, Magic, Unique… — по нему подбирается цвет имени. */
   frameType: string | null;
   width: number | null;
@@ -63,6 +67,24 @@ function valuesToString(values: unknown): string {
     .map((pair) => (Array.isArray(pair) ? String(pair[0]) : String(pair)))
     .filter((value) => value !== '')
     .join(', ');
+}
+
+function templateProperty(label: string, values: unknown, displayMode: unknown, lang: Lang): TooltipSegment[] | undefined {
+  const pattern = displayMode === 3 ? /\{(\d+)\}|%(\d+)/gu : /\{(\d+)\}/gu;
+  const tokens = [...label.matchAll(pattern)];
+  if (!tokens.length) return undefined;
+  const segments: TooltipSegment[] = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    if (token.index > cursor) segments.push({ text: label.slice(cursor, token.index), tone: 'label' });
+    const pair = Array.isArray(values) ? values[Number(token[1] ?? token[2])] : undefined;
+    const raw = Array.isArray(pair) ? pair[0] : pair;
+    const value = typeof raw === 'number' || typeof raw === 'string' && raw.trim() ? stripBilingual(String(raw), lang) : '—';
+    segments.push({ text: value, tone: Array.isArray(pair) && pair[1] === 1 ? 'augmented' : 'value' });
+    cursor = token.index + token[0].length;
+  }
+  if (cursor < label.length) segments.push({ text: label.slice(cursor), tone: 'label' });
+  return segments;
 }
 
 function modifierIdentity(mod: unknown): { statId?: string } {
@@ -97,6 +119,11 @@ export function buildTooltip(item: Record<string, any>, note: string | null, lan
 
   for (const property of item.properties ?? []) {
     const label = stripBilingual(String(property.name ?? ''), lang);
+    const template = templateProperty(label, property.values, property.displayMode, lang);
+    if (template) {
+      lines.push({ text: template.map(segment => segment.text).join(''), kind: 'property', segments: template });
+      continue;
+    }
     const rawValues = stripBilingual(valuesToString(property.values), lang);
     const socketText = socketCountText(`${label}: ${rawValues}`);
     const values = socketText.slice(label.length + 2);

@@ -1,0 +1,25 @@
+{
+  "revision": "fe64d19f40608af7595d4a737441c7651aa33e2f",
+  "items": [
+    {
+      "id": "dream-fragments",
+      "en": "Item Class: Rings\nRarity: Unique\nDream Fragments\nSapphire Ring\n--------\n+25% to Cold Resistance (implicit)\n--------\n12% increased maximum Mana\n40% increased Mana Regeneration Rate\nYou cannot be Chilled or Frozen",
+      "ru": "Класс предмета: Кольца\nРедкость: Уникальный\nОсколки снов\nКольцо с сапфиром\n--------\n+25% к сопротивлению холоду (implicit)\n--------\n12% увеличение максимума маны\n40% повышение скорости регенерации маны\nНе может быть охлажден или заморожен"
+    },
+    {
+      "id": "cracklecreep",
+      "en": "Item Class: Rings\nRarity: Unique\nCracklecreep\nRuby Ring\n--------\n+25% to Fire Resistance (implicit)\n--------\n25% increased Fire Damage\n4.5 Life Regeneration per second\n25% increased Mana Regeneration Rate\nIgnites you inflict spread to other Enemies that stay within 1.5 metres for 0.5 seconds",
+      "ru": "Класс предмета: Кольца\nРедкость: Уникальный\nТрескучий пожар\nКольцо с рубином\n--------\n+25% к сопротивлению огню (implicit)\n--------\n25% увеличение урона от огня\nРегенерирует 4,5 здоровья в секунду\n25% повышение скорости регенерации маны\nНакладываемые поджоги распространяются на других врагов, находящихся в радиусе 1,5 м в течение 0,5 секунды"
+    },
+    {
+      "id": "doedres-damning",
+      "en": "Item Class: Rings\nRarity: Unique\nDoedre's Damning\nLazuli Ring\n--------\n+25 to maximum Mana (implicit)\n--------\n+10% to all Elemental Resistances\nGain 5 Mana per enemy killed\nYou can apply an additional Curse",
+      "ru": "Класс предмета: Кольца\nРедкость: Уникальный\nПроклятие Доэдре\nКольцо с лазуритом\n--------\n+25 к максимуму маны (implicit)\n--------\n+10% к сопротивлению всем стихиям\nДарует 5 маны за каждого убитого врага\nВы можете наложить дополнительное проклятие"
+    },
+    {
+      "id": "astramentis",
+      "en": "Item Class: Amulets\nRarity: Unique\nAstramentis\nStellar Amulet\n--------\n+6 to all Attributes (implicit)\n--------\n+75 to all Attributes\n-4 Physical Damage taken from Attack Hits",
+      "ru": "Класс предмета: Амулеты\nРедкость: Уникальный\nАстраментис\nЗвёздный амулет\n--------\n+6 ко всем характеристикам (implicit)\n--------\n+75 ко всем характеристикам\n-4 получаемого физического урона от ударов атаками"
+    }
+  ]
+}

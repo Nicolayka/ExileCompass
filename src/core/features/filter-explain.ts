@@ -20,7 +20,7 @@ const singularClasses:Record<string,string>={
  'Фокус':'Foci','Колчан':'Quivers','Кольцо':'Rings','Пояс':'Belts','Амулет':'Amulets'
 };
 const classAliases=new Map(Object.entries({...classes,...singularClasses}).flatMap(([name,value])=>[[name.toLocaleLowerCase(),value],[value.toLocaleLowerCase(),value]]));
-function filterClass(value:string):string|undefined{return classAliases.get(value.trim().replace(/\s+/gu,' ').toLocaleLowerCase())??undefined;}
+export function filterClass(value:string):string|undefined{return classAliases.get(value.trim().replace(/\s+/gu,' ').toLocaleLowerCase())??undefined;}
 export function filterFacts(text:string):FilterFacts {
  const item=parseItemString(text), rarity=normalizeRarity(item.rarity);
  if(!item.itemClass||!item.rarity)return {};

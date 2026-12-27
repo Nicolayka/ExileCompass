@@ -8,6 +8,8 @@ Open Campaign and farming → Endgame: Atlas maps, Sekhema, Chaos, Ritual, Exped
 
 Atlas cards show known area and boss information and link to run history. Search an alphabetic catalogue. Unknown layouts and unverified translations are not presented as confirmed. Waystone helpers show dangerous modifiers and risk combinations with character preferences.
 
+In PoE 2 1.0.1, the Mausoleum fight starts directly with Ravaging Blightfiend.
+
 ## Sekhema
 
 The Sekhema planner and relic sections start collapsed. Click a heading to expand the section you need.
@@ -53,3 +55,5 @@ Plan rooms, tiers, neighbour effects, goals and confirmed connections. Save name
 [![Trial of the Sekhemas](../../assets/readme/en/gallery-sekhema-018.png)](../../assets/readme/en/gallery-sekhema-018.png)
 
 Room and connector recognition adjusts brightness and contrast internally; the preview keeps the original colors. A partially clipped circle is recognized as a room when enough of its contour remains visible to verify it.
+
+In the Sekhemas planner, click Read room tooltip on the corresponding entry and hover over the room in game during the three-second countdown. Review the room type, rewards, afflictions, boons and pledges, then click Apply to room. Recognized effects are added to existing selections. Ambiguous lines stay in the preview for manual catalog lookup.

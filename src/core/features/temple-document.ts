@@ -5,7 +5,7 @@ export type TempleDocument={format:'exile-compass-temple';version:1;name:string;
 export function templeDocument(plan:TemplePlan,name:string):TempleDocument{
  if(!validTemple(plan)||typeof name!=='string'||name.length>80)throw Error('Invalid temple');
  const clean:TemplePlan={version:1,cells:plan.cells.map(c=>({id:c.id,room:c.room,tier:c.tier,note:c.note,...(c.mark?{mark:c.mark}:{})})),links:plan.links.map(([a,b])=>[a,b]),goal:plan.goal};
- return{format:'exile-compass-temple',version:1,name:name.trim(),source:'https://github.com/Nicolayka/Exile-Compass',license:campaignMapLicense,plan:clean};
+ return{format:'exile-compass-temple',version:1,name:name.trim(),source:'https://github.com/Nicolayka/ExileCompass',license:campaignMapLicense,plan:clean};
 }
 export function parseTempleDocument(text:string):TempleDocument{
  if(typeof text!=='string'||text.length>128000)throw Error('Invalid temple file');const raw=JSON.parse(text);

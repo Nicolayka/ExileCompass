@@ -40,8 +40,8 @@ export class BrowserWindow extends EventEmitter {
   readonly label: string;
   readonly webContents: WebContents;
   private destroyed = false;
-  constructor(options: { transparent?: boolean; x?: number; y?: number; width: number; height: number }) {
-    super(); this.label = options.transparent ? 'overlay' : 'settings';
+  constructor(options: { transparent?: boolean; x?: number; y?: number; width: number; height: number; webPreferences?: { additionalArguments?: string[] } }) {
+    super(); this.label = options.transparent ? 'overlay' : options.webPreferences?.additionalArguments?.includes('--exilecompass-builds') ? 'builds' : 'settings';
     this.webContents = new WebContents(this.label); windows.set(this.label, this);
     native('window', { label: this.label, action: 'configure', bounds: options });
   }

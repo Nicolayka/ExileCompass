@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Exile Compass",
   "mainBinaryName": "ExileCompass",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "identifier": "io.github.nicolayka.marketritual",
   "build": {
     "beforeBuildCommand": "npm run tauri:full:prepare",
@@ -23,6 +23,17 @@
         "height": 740,
         "minWidth": 720,
         "minHeight": 520,
+        "visible": false,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding"
+      },
+      {
+        "label": "builds",
+        "title": "Exile Compass — Builds",
+        "url": "index.html?view=builds",
+        "width": 1440,
+        "height": 960,
+        "minWidth": 960,
+        "minHeight": 640,
         "visible": false,
         "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding"
       },

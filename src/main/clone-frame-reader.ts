@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import type { CloneFrame, CloneFrameImage } from '../core/features/clone-frames';
+import { cloneFrameSource, type CloneFrame, type CloneFrameImage } from '../core/features/clone-frames';
 import type { Rect } from '../shared/types';
 
 /** Small live crops, one persistent native worker and at most one outstanding request. */
@@ -12,10 +12,10 @@ export class CloneFrameReader {
   constructor(private readonly script: string) {}
   read(pid: number, bounds: Rect, frames: CloneFrame[]): Promise<CloneFrameImage[]> {
     if (process.platform !== 'win32' || this.pending || Date.now() < this.retryAfter) return Promise.resolve([]);
-    const regions = frames.filter(f => f.enabled && Math.abs(bounds.width / bounds.height / f.source.aspect - 1) <= .02).map(f => ({
-      id: f.id, x: bounds.x + Math.round(f.source.x * bounds.width), y: bounds.y + Math.round(f.source.y * bounds.height),
-      width: Math.round(f.source.width * bounds.width), height: Math.round(f.source.height * bounds.height),
-    })).filter(r => r.width >= 4 && r.height >= 4 && r.width <= 512 && r.height <= 512);
+    const regions = frames.filter(f => f.enabled && Math.abs(bounds.width / bounds.height / f.source.aspect - 1) <= .02).map(f => {
+      const source=cloneFrameSource(f);
+      return {id:f.id,x:bounds.x+Math.round(source.x*bounds.width),y:bounds.y+Math.round(source.y*bounds.height),width:Math.round(source.width*bounds.width),height:Math.round(source.height*bounds.height)};
+    }).filter(r => r.width >= 4 && r.height >= 4 && r.width <= 512 && r.height <= 512);
     if (!regions.length) { this.stop(); return Promise.resolve([]); }
     if (!this.child) this.start();
     const child = this.child!;

@@ -1,0 +1,113 @@
+#% increased Spirit Reservation Efficiency	#% повышение эффективности удержания духа
+#% reduced Rarity of Items found	#% снижение редкости найденных предметов
+#% reduced Charm Charges gained	#% уменьшение получаемых зарядов оберегов
+#% increased Armour, Evasion and Energy Shield	#% увеличение брони, уклонения и энергетического щита
+#% increased Experience gain	#% увеличение получаемого опыта
+#% reduced Life Regeneration rate	#% снижение скорости регенерации здоровья
+#% reduced Quantity of Gold Dropped by Slain Enemies	#% уменьшение количества золота, выпадающего из убитых врагов
+Final Strikes can be performed twice in succession	Завершающие удары можно выполнять дважды подряд
+Cannot be Chilled	Не может быть охлаждён
+Cannot be Ignited	Не может быть подожжён
+Corrupted	Осквернено
+Mirrored	Отражено
+Incubating a new Modifier on drop	При выпадении зарождается новое свойство
+Enemies in your Presence have +#% to Fire Resistance	Враги в вашем присутствии имеют +#% к сопротивлению огню
+Enemies take #% increased Damage for each Elemental Ailment type among	Враги получают на #% больше урона за каждый тип стихийного состояния
+your Ailments on them	среди наложенных вами на них состояний
+Ice Crystals have #% reduced maximum Life per #% Cold Resistance you have	Ледяные кристаллы имеют на #% меньше максимума здоровья за каждые #% вашего сопротивления холоду
+Every # seconds, Recover # Life for every # Life Recovery per second from Regeneration	Каждые # сек. восстанавливает # здоровья за каждые # здоровья в секунду от регенерации
+#% of maximum Life Regenerated per second per Fragile Regrowth	Регенерирует #% максимума здоровья в секунду за каждый эффект Хрупкого отрастания
+#% increased Mana Regeneration Rate per Fragile Regrowth	#% повышение скорости регенерации маны за каждый эффект Хрупкого отрастания
+Lose all Fragile Regrowth when Hit	Теряет все эффекты Хрупкого отрастания при получении удара
+Allies in your Presence gain added Attack Damage equal	Союзники в вашем присутствии получают добавленный урон от атак, равный
+to #% of your main hand Weapon's damage	#% урона оружия в вашей основной руке
+-# to maximum Valour	# к максимуму доблести
+Banners always have maximum Valour	Знамёна всегда имеют максимум доблести
+Life that would be lost by taking Damage is instead Reserved	Здоровье, которое было бы потеряно от полученного урона, вместо этого удерживается,
+until you take no Damage to Life for # seconds	пока вы не проведёте # сек. без урона по здоровью
+Increases and Reductions to Mana Regeneration Rate also	Повышения и снижения скорости регенерации маны также
+apply to Energy Shield Recharge Rate	применяются к скорости перезарядки энергетического щита
+Gain #% to #% increased Movement Speed at random when Hit, until Hit again	При получении удара случайно повышает скорость передвижения на #–#% до следующего удара
+#% reduced Reservation Efficiency of Skills which create Undead Minions	#% снижение эффективности удержания умений, создающих приспешников-нежить
+Alternating every # seconds:	Эффекты чередуются каждые # сек.:
+Repeatable Attacks with this Bow Repeat +# time if no enemies are in your Presence	Повторяемые атаки этим луком повторяются ещё # раз, если в вашем присутствии нет врагов
+Remove all Explosive Rhythm on reaching # to gain Explosive Fervour for # Seconds	При накоплении # зарядов Взрывного ритма расходует их все и даёт Взрывное рвение на # сек.
+Gain # Explosive Rhythm every # time you use a Grenade Skill	Даёт # заряд Взрывного ритма за каждые # применений умения гранаты
+Lose #% of maximum Life on Kill	При убийстве теряет #% максимума здоровья
+Leeching Life from your Hits causes Allies in your Presence to	Когда вы похищаете здоровье своими ударами, союзники в вашем присутствии
+also Leech the same amount of Life	тоже похищают столько же здоровья
+Every Rage also grants #% increased Armour	Каждая единица свирепости также даёт #% увеличения брони
+Has # Augment Sockets	Имеет # гнёзд для усилителей
+Limited to: # Historic	Максимум: # исторический самоцвет
+Remembrancing # songworthy deeds by the line of Vorana	Хранит память о # достойных песни деяниях рода Вораны
+Remembrancing # songworthy deeds by the line of Medved	Хранит память о # достойных песни деяниях рода Медведя
+Glorifying the defilement of # souls in tribute to Amanamu	Прославляет осквернение # душ в честь Аманаму
+Glorifying the defilement of # souls in tribute to Kulemak	Прославляет осквернение # душ в честь Кулемака
+Glorifying the defilement of # souls in tribute to Kurgal	Прославляет осквернение # душ в честь Кургала
+Glorifying the defilement of # souls in tribute to Tecrod	Прославляет осквернение # душ в честь Текрода
+On Hitting an enemy, gains maximum added Lightning damage equal to	При попадании по врагу получает добавленный максимальный урон от молнии, равный
+the enemy's Power for # seconds, up to a total of #	могуществу врага, на # сек., вплоть до # суммарно
+Wind Skills which can be boosted by Elemental Ground Surfaces count	Умения ветра, которые могут усиливаться стихийными поверхностями,
+When a Party Member in your Presence Casts a Spell, you	Когда участник группы в вашем присутствии сотворяет чары, вы
+Sacrifice #% of Mana and they Leech that Mana	жертвуете #% маны, а он похищает эту ману
+Enemies in your Presence count as having double Power	Враги в вашем присутствии считаются имеющими двойное могущество
+Parried lasts for an additional +# second	Парирование длится на # сек. дольше
+Hits do not remove the Parried Debuff while in your Main Hand	Пока предмет в основной руке, удары не снимают ослабление от парирования
+All Hits count as Consuming the Parried Debuff while in your Main Hand	Пока предмет в основной руке, все удары считаются расходующими ослабление от парирования
+Attacks that consume Blood-Soaked deal # to # Added Physical	Атаки, расходующие Пропитку кровью, наносят от # до # добавленного физического
+Physical damage taken this way causes Blood Loss	Полученный таким образом физический урон вызывает Кровопотерю
+Copy a random Modifier from each enemy in your Presence when	Копирует случайное свойство каждого врага в вашем присутствии, когда
+you Shapeshift to an Animal form	вы принимаете облик зверя
+Modifiers gained this way are lost after # seconds or when you next Shapeshift	Полученные так свойства исчезают через # сек. или при следующей смене облика
+Spells you cast remove #% of your maximum Life from a nearby	Сотворяемые вами чары отнимают у ближайшего приспешника #% от вашего максимума здоровья,
+Rhoa Feather Lure	Приманка из пера роа
+Karui Stone Hook	Каменный крючок каруи
+Burning Enemies you kill have a #% chance to Explode, dealing a	Убитые вами горящие враги с шансом #% взрываются, нанося
+tenth of their maximum Life as Fire Damage	урон от огня в размере десятой части своего максимума здоровья
+Poison you inflict is Reflected to you	Наложенное вами отравление отражается на вас
++# to maximum number of Skeletons	+# к максимуму скелетов
+Gain # Frenzy Charge on use	Даёт # заряд ярости при использовании
+Gain # Power Charge on use	Даёт # заряд энергии при использовании
+Minion Spells Triggered by this Item have a # second Cooldown with # Uses	Срабатывающие от предмета чары приспешников имеют перезарядку # сек. и # использований
+Minions deal #% increased Damage per # Dexterity	Приспешники наносят на #% больше урона за каждые # ловкости
+#% chance to Trigger Level # Summon Raging Spirit on Kill	С шансом #% вызывает Призыв неистового духа # уровня при убийстве
+#% chance to Trigger Socketed Spells when you Spend at least # Mana on an	С шансом #% вызывает размещённые чары, если вы тратите не менее # маны
+Upfront Cost to Use or Trigger a Skill, with a # second Cooldown	на начальную стоимость применения или срабатывания умения. Перезарядка # сек.
+#% reduced Area of Effect for Attacks	#% уменьшение области действия атак
+#% chance to Trigger Level # Create Lesser Shrine when you Kill an Enemy	С шансом #% вызывает Создание малого алтаря # уровня при убийстве врага
+#% chance that if you would gain Power Charges, you instead gain up to	С шансом #% при получении зарядов энергии вместо этого заполняет
+your maximum number of Power Charges	максимум зарядов энергии
+#% less Effect of Curses from Socketed Hex Skills	На #% меньше эффект проклятий от размещённых умений порчи
+Trigger a Socketed Bow Skill when you Cast a Spell while	Вызывает размещённое умение лука при сотворении чар,
+wielding a Bow, with a # second Cooldown	пока вы держите лук. Перезарядка # сек.
+Bathed in the blood of # sacrificed in the name of Xibaqua	Омыт кровью # принесённых в жертву во имя Шибаквы
+Commanded leadership over # warriors under Kaom	Командовал # воинами под началом Каома
+Denoted service of # dekhara in the akhara of Balbala	Отмечает службу # дехара в акхаре Балбалы
+Carved to glorify # new faithful converted by High Templar Maxarius	Вырезан в честь # новообращённых верховным тамплиером Максарием
+Commissioned # coins to commemorate Cadiro	Отчеканено # монет в память о Кадиро
+Projectiles from Attacks Fork an additional time	Снаряды от атак разделяются ещё один раз
+Attacks fire an additional Projectile	Атаки выпускают дополнительный снаряд
+#% reduced Totem Duration	#% уменьшение длительности тотемов
+#% reduced Cast Speed if you've dealt a Critical Hit Recently	#% снижение скорости сотворения чар, если недавно вы наносили критический удар
+#% reduced Endurance, Frenzy and Power Charge Duration	#% уменьшение длительности зарядов выносливости, ярости и энергии
+Meta Skills gain #% reduced Energy	Мета-умения получают на #% меньше энергии
+#% reduced Cost Efficiency	#% снижение эффективности затрат
+Eat a Soul when you Hit a Unique Enemy, no more than once every # seconds	Поглощает душу при попадании по уникальному врагу, не чаще раза в # сек.
+#% reduced Projectile Speed for Spell Skills	#% снижение скорости снарядов умений чар
+#% reduced Mana Cost Efficiency	#% снижение эффективности затрат маны
+#% reduced Critical Damage Bonus if you've consumed a Power Charge Recently	#% уменьшение бонуса критического урона, если недавно вы израсходовали заряд энергии
++#% to amount of Damage Prevented by Deflection	+#% к урону, предотвращаемому отклонением
+#% reduced Attack Damage while Surrounded	#% уменьшение урона от атак в окружении
+#% reduced Armour	#% уменьшение брони
+#% reduced Fire Damage	#% уменьшение урона от огня
+#% reduced Lightning Damage	#% уменьшение урона от молнии
+#% reduced Chaos Damage	#% уменьшение урона хаосом
+Minions deal #% reduced Damage	Приспешники наносят на #% меньше урона
+#% reduced Global Physical Damage	#% уменьшение общего физического урона
+#% Surpassing chance per enemy Power to gain	#% превосходящего шанса за единицу могущества врага получить
+Mountain's Teachings on Immobilising an enemy if	Учения горы при обездвиживании врага, если
+you have the Way of the Mountain Ascendancy Passive Skill	у вас есть пассивное умение Восхождения Путь горы
+Hand of Chayula Echoes an additional time for each Curse on you	Рука Чаюлы повторяется ещё раз за каждое проклятие на вас
+Legacy of #	Наследие #
+#% chance when collecting an Elemental Infusion to gain an	С шансом #% при подборе стихийного насыщения получает
+additional Elemental Infusion of the same type	дополнительное стихийное насыщение того же типа

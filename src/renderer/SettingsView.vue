@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import TradeButtonSettings from './TradeButtonSettings.vue';
+import { defaultTradeButtons, readTradeButtonLayouts } from '../core/features/offers/button-layout';
+
 import {PROJECT_PAGE} from '../core/features/updates/github-releases';
 import DownloadCount from './DownloadCount.vue';
 import PriceMarkerSymbol from './PriceMarkerSymbol.vue';
@@ -8,6 +11,7 @@ import { defaultPriceMarker, priceMarkerShapes, priceMarkerAnimations } from '..
 import MechanicHelp from './MechanicHelp.vue';
 import type {TutorialTopic} from './tutorials';
 import ExileUiNotice from './ExileUiNotice.vue';
+import BuildCatalogueNotice from './BuildCatalogueNotice.vue';
 import NeverSinkNotice from './NeverSinkNotice.vue';
 import PathOfFilterNotice from './PathOfFilterNotice.vue';
 import { notificationSounds, type NotificationSound,type NotificationSoundAsset } from '../shared/notification-sound';
@@ -41,8 +45,8 @@ import HotkeyInput from './HotkeyInput.vue';
 import { moduleActions, moduleHotkeyDefaults } from '../core/platform/hotkeys/modules';
 import CurrencyIcon from './CurrencyIcon.vue';
 import currencies from '../../data/currencies.json';
-import { settingsTabs, type SettingsTab } from './settings-tabs';
-import { changelog, upcomingChanges } from '../shared/changelog';
+import { settingsTabs, settingsTabGroups, type SettingsTab } from './settings-tabs';
+import { changelog, upcomingBuildChanges, upcomingChanges } from '../shared/changelog';
 import { validTabProfile, type StashTabProfile } from '../core/features/stash/offer-highlight';
 import { I18n, type Dictionary } from '../core/platform/i18n';
 import en from '../../locales/en.json';
@@ -52,6 +56,12 @@ import type { Lang } from '../shared/types';
 
 const i18n = new I18n({ ru: ru as Dictionary, en: en as Dictionary }, 'ru');
 const api = window.marketRitual;
+const buildWindowError = ref(false);
+async function openBuildEditor() {
+  buildWindowError.value = false;
+  try { if (!api.openBuildsWindow) throw Error('Unavailable'); await api.openBuildsWindow(); }
+  catch { buildWindowError.value = true; }
+}
 
 const t = (key: string, vars: Record<string, string | number> = {}): string => i18n.t(key, vars);
 const lang = ref<Lang>('ru');
@@ -193,8 +203,11 @@ const form = reactive({
   priceCheckHotkey: 'Shift+E',
   priceMaxListings: 10,
   priceStatus: 'online' as 'any' | 'online' | 'onlineleague',
+  priceWindowOpacity: null as number | null,
   pricePlacement: 'center' as 'center' | 'cursor',
   priceMarkerAppearance: { ...defaultPriceMarker },
+  cloneFramesEnabled: true,
+  cloneFramesOpacity: 1,
   cloneFrames: [] as import('../core/features/clone-frames').CloneFrame[],
   priceShowSourceValues: true,
   priceHighlightSelectedStats: true,
@@ -211,6 +224,7 @@ const form = reactive({
   stashTabs: [] as StashTabProfile[],
   doNotDisturb: false,
   showTradeConversation: true,
+  tradeButtons: defaultTradeButtons(),
   replyTexts: structuredClone(defaultReplyTexts),
   soundEnabled: true,
   soundVolume: 0.6,
@@ -221,6 +235,10 @@ const form = reactive({
   anchorCellW: 0.025,
   anchorCellH: 0.045,
   hasAnchor: false,
+});
+const priceOpacity = computed({
+  get: () => form.priceWindowOpacity ?? (form.overlayTheme === 'simple' ? 38 : form.windowOpacity),
+  set: (value: number) => { form.priceWindowOpacity = value; },
 });
 
 const frameSize = computed(() => snapshot.value?.gameWindow ? { width: snapshot.value.gameWindow.width, height: snapshot.value.gameWindow.height } : null);
@@ -284,8 +302,11 @@ function apply(model: SettingsModel): void {
   form.priceCheckHotkey = model.priceCheckHotkey;
   form.priceMaxListings = model.priceMaxListings;
   form.priceStatus = model.priceStatus;
+  form.priceWindowOpacity = model.priceWindowOpacity ?? null;
   form.pricePlacement = model.pricePlacement;
   form.priceMarkerAppearance = { ...(model.priceMarkerAppearance ?? defaultPriceMarker), animation: model.priceMarkerAppearance?.animation ?? 'none' };
+  form.cloneFramesOpacity = model.cloneFramesOpacity ?? 1;
+  form.cloneFramesEnabled = model.cloneFramesEnabled ?? true;
   form.cloneFrames = JSON.parse(JSON.stringify(model.cloneFrames ?? []));
   form.priceShowSourceValues = model.priceShowSourceValues ?? true;
   form.priceHighlightSelectedStats = model.priceHighlightSelectedStats ?? true;
@@ -299,6 +320,7 @@ function apply(model: SettingsModel): void {
   form.stashTabs = structuredClone(model.stashTabs);
   form.doNotDisturb = model.doNotDisturb;
   form.showTradeConversation = model.showTradeConversation ?? true;
+  form.tradeButtons = readTradeButtonLayouts(model.tradeButtons);
   form.replyTexts = structuredClone(model.replyTexts ?? defaultReplyTexts);
   form.soundEnabled = model.sound.enabled;
   form.soundVolume = model.sound.volume;
@@ -385,6 +407,7 @@ async function save(): Promise<void> {
       stashTabs: form.stashTabs.map(tab => ({ ...tab, name: tab.name.trim(), anchor: { ...tab.anchor }, ...(tab.folder ? { folder: { ...tab.folder, name: tab.folder.name.trim() } } : {}) })),
       doNotDisturb: form.doNotDisturb,
       showTradeConversation: form.showTradeConversation,
+      tradeButtons: readTradeButtonLayouts(form.tradeButtons),
       replyTexts: form.replyTexts,
       sound: { enabled: form.soundEnabled, volume: form.soundVolume, preset: form.soundPreset,custom:form.soundCustom },
       windowCorrection: { x: form.correctionX, y: form.correctionY, width: form.correctionW, height: form.correctionH },
@@ -397,8 +420,11 @@ async function save(): Promise<void> {
       farm: { ...form.farm },
       endgame: form.endgame,
       gameFiles: { readLog: form.readLog, readConfig: form.readConfig },
+      priceWindowOpacity: form.priceWindowOpacity,
       pricePlacement: form.pricePlacement,
       priceMarkerAppearance: { ...form.priceMarkerAppearance },
+      cloneFramesEnabled: form.cloneFramesEnabled,
+      cloneFramesOpacity: form.cloneFramesOpacity,
       cloneFrames: JSON.parse(JSON.stringify(form.cloneFrames)),
       priceShowSourceValues: form.priceShowSourceValues,
       priceHighlightSelectedStats: form.priceHighlightSelectedStats,
@@ -496,8 +522,16 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
   <div ref="settingsRoot" class="settings settings-shell" :data-language="lang" :data-overlay-theme="form.overlayTheme">
     <aside class="settings-sidebar">
       <div class="settings-brand"><img :src="appIcon" class="settings-brand-icon" alt="" /><span>{{ t('app.title') }} <span class="settings-brand-version">| v. {{ appVersion }}</span></span><small>{{ acceleratorLabel(form.openSettingsHotkey) }}</small></div>
+      <button type="button" class="settings-build-launch" @click="openBuildEditor">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 7v9m0 0L7 25m9-9 9 9"/><circle cx="16" cy="5" r="3"/><circle cx="16" cy="16" r="3"/><circle cx="6" cy="26" r="3"/><circle cx="26" cy="26" r="3"/></svg>
+        <span><strong>{{ t('build.sidebarTitle') }}</strong><small>{{ t('campaignSamples.development') }}</small></span><span class="settings-build-arrow" aria-hidden="true">↗</span>
+      </button>
+      <p v-if="buildWindowError" class="status warn" role="alert">{{ t('build.openFailed') }}</p>
       <nav class="settings-nav" role="tablist" aria-orientation="vertical" :aria-label="t('settings.title')">
-        <button v-for="tab in settingsTabs" :id="'settings-tab-' + tab" :key="tab" role="tab" :aria-controls="'settings-panel-' + tab" :aria-selected="activeSidebar === tab" :tabindex="activeSidebar === tab ? 0 : -1" :class="{ active: activeSidebar === tab }" @click="activeTab = tab" @keydown="onTabKey($event, tab)">{{ t('settings.tab.' + tab) }}</button>
+        <div v-for="group in settingsTabGroups" :key="group.id" class="settings-nav-group" role="group" :aria-labelledby="'settings-nav-' + group.id">
+          <h2 :id="'settings-nav-' + group.id">{{ t('settings.navGroup.' + group.id) }}</h2>
+          <button v-for="tab in group.tabs" :id="'settings-tab-' + tab" :key="tab" role="tab" :aria-controls="'settings-panel-' + tab" :aria-selected="activeSidebar === tab" :tabindex="activeSidebar === tab ? 0 : -1" :class="{ active: activeSidebar === tab }" @click="activeTab = tab" @keydown="onTabKey($event, tab)">{{ t('settings.tab.' + tab) }}</button>
+        </div>
       </nav>
     </aside>
     <main class="settings-main">
@@ -568,6 +602,7 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             <label>{{ t('settings.priceStatus') }}<select v-model="form.priceStatus" :disabled="!form.priceCheckEnabled"><option value="online">{{ t('settings.priceStatus.online') }}</option><option value="onlineleague">{{ t('settings.priceStatus.onlineleague') }}</option><option value="any">{{ t('settings.priceStatus.any') }}</option></select></label>
             <label>{{ t('settings.priceListings') }}<input v-model.number="form.priceMaxListings" type="number" min="1" max="10" :disabled="!form.priceCheckEnabled" /></label>
             <p class="status">{{ t('settings.hoverCaptureHint') }}</p>
+            <label>{{ t('settings.priceWindowOpacity', { value: priceOpacity }) }}<input v-model.number="priceOpacity" name="priceWindowOpacity" type="range" min="30" max="100" step="1" /></label>
             <label>{{ t('settings.pricePlacement') }}<select v-model="form.pricePlacement"><option value="center">{{ t('settings.priceCenter') }}</option><option value="cursor">{{ t('settings.priceCursor') }}</option></select></label>
             <label class="check"><input v-model="form.priceHighlightSelectedStats" name="priceHighlightSelectedStats" type="checkbox" />{{ t('settings.priceHighlightSelectedStats') }}</label>
             <label class="check"><input v-model="form.priceShowSourceValues" name="priceShowSourceValues" type="checkbox" />{{ t('settings.priceShowSourceValues') }}</label>
@@ -682,7 +717,7 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             </div>
             <p class="status">{{ t('settings.windowHint') }}</p>
             </div></details>
-            <details class="settings-group"><summary>{{ t('cloneFrames.title') }}<span class="development-badge">{{t('campaignSamples.development')}}</span></summary><div class="settings-group-body"><CloneFrameSettings v-model="form.cloneFrames" :t="t" /></div></details>
+            <details class="settings-group"><summary>{{ t('cloneFrames.title') }}<span class="development-badge">{{t('campaignSamples.development')}}</span></summary><div class="settings-group-body"><CloneFrameSettings v-model="form.cloneFrames" v-model:enabled="form.cloneFramesEnabled" v-model:opacity="form.cloneFramesOpacity" :viewport="snapshot?.windowState.detected ?? snapshot?.windowState.bounds ?? undefined" :t="t" /></div></details>
               </div>
             </section>
           </template>
@@ -738,12 +773,23 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             </div>
             <p v-if="supportError" class="status warn" role="alert">{{ supportError }}</p>
             <UpdateNotice :t="t" />
-            <details class="settings-group component-licenses"><summary>{{t('thirdParty.title')}}</summary><div class="settings-group-body"><NeverSinkNotice :t="t" /><PathOfFilterNotice :t="t" /><ExileUiNotice :t="t" /></div></details>
+            <details class="settings-group component-licenses"><summary>{{t('thirdParty.title')}}</summary><div class="settings-group-body"><NeverSinkNotice :t="t" /><PathOfFilterNotice :t="t" /><ExileUiNotice :t="t" /><BuildCatalogueNotice :t="t" /></div></details>
           </section>
           <section v-else-if="activeTab === 'changelog'" class="settings-changelog">
-            <article class="upcoming-changes"><h3>{{t('changelog.upcoming')}}</h3><ul><li v-for="entry in [...upcomingChanges[lang].added,...upcomingChanges[lang].changed]" :key="entry">{{entry}}</li></ul></article>
+            <article v-if="upcomingChanges[lang].added.length || upcomingChanges[lang].changed.length || upcomingBuildChanges[lang].length" class="upcoming-changes">
+              <h3>{{ t('changelog.upcoming') }}</h3>
+              <details v-if="upcomingBuildChanges[lang].length" class="upcoming-build-changes">
+                <summary>{{ t('changelog.builds') }}</summary>
+                <ul><li v-for="entry in upcomingBuildChanges[lang]" :key="entry">{{ entry }}</li></ul>
+              </details>
+              <ul><li v-for="entry in [...upcomingChanges[lang].added, ...upcomingChanges[lang].changed]" :key="entry">{{ entry }}</li></ul>
+            </article>
             <details v-for="release in changelog" :key="release.version" :open="release.version === changelog[0]?.version">
               <summary>{{ release.version }}</summary>
+              <details v-if="release.builds?.[lang].length" class="upcoming-build-changes">
+                <summary>{{ t('changelog.builds') }}</summary>
+                <ul><li v-for="entry in release.builds[lang]" :key="entry">{{ entry }}</li></ul>
+              </details>
               <template v-for="group in (['added', 'changed'] as const)" :key="group">
                 <template v-if="release[lang][group].length">
                   <h3>{{ t('changelog.' + group) }}</h3>
@@ -764,6 +810,7 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             <button type="button" @click="previewNotification()">{{ t('settings.soundPreview') }}</button><div class="row"><button type="button" @click="notificationInput?.click()">{{t('settings.soundUpload')}}</button><button v-if="form.soundCustom" type="button" @click="removeNotification">{{t('settings.soundRemove')}}</button></div><input ref="notificationInput" type="file" accept=".mp3,.wav,.ogg,audio/*" hidden @change="importNotification"/><p class="muted">{{t('settings.soundUploadHint')}}</p><p v-if="notificationError" class="warn" role="alert">{{t(notificationError)}}</p>
             <p class="status">{{ t('offers.pending') }}: {{ pendingOffers }}</p>
             <button @click="api.showOffers()">{{ t('settings.openOffers') }}</button>
+            <details class="settings-group" data-settings-group="trade-buttons"><summary>{{t('tradeButtons.title')}}</summary><div class="settings-group-body"><TradeButtonSettings v-model="form.tradeButtons" :t="t" /></div></details>
             <h2>{{ t('settings.tradeReplies') }}</h2>
             <p class="status">{{ t('settings.tradeRepliesHint') }}</p>
             <fieldset v-for="action in editableReplies" :key="action" class="trade-reply-template">
@@ -775,6 +822,7 @@ onBeforeUnmount(() => { document.body.classList.remove('settings-window'); stopN
             </fieldset>
             <button type="button" class="trade-replies-reset" @click="resetTradeReplies">{{ t('settings.tradeRepliesReset') }}</button>
           </section>
+
         </div>
       </div>
       <footer class="settings-footer"><p v-if="saveError" class="status warn" role="alert">{{ saveError }}</p><span v-else-if="saved" class="status ok">{{ t('settings.saved') }}</span><span v-else class="muted">{{ t('settings.saveHint') }}</span><button class="primary" :disabled="!loaded || saving" @click="save">{{ t('settings.save') }}</button></footer>

@@ -10,7 +10,7 @@ export type CampaignCatalog = {
   format: 'exile-compass-campaign-catalog'; version: 1; revision: number;
   source: string; license: string; entries: CampaignCatalogEntry[];
 };
-export const campaignCatalogSource = 'https://raw.githubusercontent.com/Nicolayka/Exile-Compass/refs/heads/data/act-decoder-poe2/';
+export const campaignCatalogSource = 'https://raw.githubusercontent.com/Nicolayka/ExileCompass/refs/heads/data/act-decoder-poe2/';
 
 export function validCampaignCatalog(raw: unknown): raw is CampaignCatalog {
   if (!raw || typeof raw !== 'object') return false;

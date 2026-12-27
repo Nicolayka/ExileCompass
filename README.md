@@ -28,6 +28,7 @@
 | [Прайс-чек и поиск](guide/ru/search.md) | Фильтры, избранное, сравнение до пяти вещей и квестовые подсказки |
 | [Кампания и фарм](guide/ru/campaign-farm.md) | Задания, постоянные награды, дневник и образцы миникарт |
 | [Эндгейм](guide/ru/endgame.md) | Атлас, путевые камни, Сехем, Хаос, Ритуал, Экспедиция и храм |
+| [Билды (в разработке)](guide/ru/builds.md) | Дерево пассивных умений, подбор камней и сравнение экипировки |
 | [Экипировка и добыча](guide/ru/equipment.md) | Крафт, инстилляция, фильтр добычи и план экипировки |
 | [Настройки](guide/ru/settings.md) | Клавиши, оформление, уведомления и сохранение данных |
 
@@ -45,6 +46,7 @@
 | [Price checks and search](guide/en/search.md) | Filters, favourites, up to five compared items and quest hints |
 | [Campaign and farming](guide/en/campaign-farm.md) | Quests, permanent rewards, run journal and minimap samples |
 | [Endgame](guide/en/endgame.md) | Atlas, waystones, Sekhema, Chaos, Ritual, Expedition and temple |
+| [Builds (in development)](guide/en/builds.md) | Passive skill tree, gem selection and gear comparison |
 | [Equipment and loot](guide/en/equipment.md) | Crafting, instilling, loot filters and gear planning |
 | [Settings](guide/en/settings.md) | Hotkeys, appearance, notifications and stored data |
 
@@ -53,5 +55,3 @@ A complete verified campaign layout catalogue is still in development. Experienc
 ## Ссылки / Links
 
 [Releases](https://github.com/Nicolayka/ExileCompass/releases) · [Issues](https://github.com/Nicolayka/ExileCompass/issues) · [Discord](https://discord.gg/9kdv7sntmn) · [Development](guide/development.md)
-
-Разработчик / Developer: **Nicolayka**. [MIT](LICENSE). Sources and licences for bundled third-party components are available in the app’s About page. Game materials belong to Grinding Gear Games.

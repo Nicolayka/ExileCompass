@@ -3,12 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { GameSnapshot, TradeState } from '../shared/ipc';
 import type { Lang, Point, Rect,PanelPlacement } from '../shared/types';
 import type { Offer } from '../core/features/offers/book';
-import type { OfferAction } from '../core/features/offers/actions';
+import { replyActions, type OfferAction } from '../core/features/offers/actions';
+import { readTradeButtonLayouts, type TradeButtonId } from '../core/features/offers/button-layout';
 import type { TradeChatAction } from '../core/features/price-check/whisper';
 import type { ReplyLanguageMode } from '../core/features/offers/reply-language';
 import { highlightOffer } from '../core/features/stash/offer-highlight';
 import { clampPanelPosition } from '../core/platform/window/panels';
-import ReplyLanguagePicker from './ReplyLanguagePicker.vue';
+import TradeActionBar from './TradeActionBar.vue';
 import PanelPin from './PanelPin.vue';
 import OfferItemName from './OfferItemName.vue';
 import currencies from '../../data/currencies.json';
@@ -34,16 +35,23 @@ const size = ref({ width: 390, height: 400 });
 const desired = ref<Point | null>(null);
 watch(()=>props.position,()=>{desired.value=null;});
 const position = computed(() => clampPanelPosition(desired.value ?? props.position ?? props.snapshot?.panels.offers ?? { x: 16, y: 16 }, size.value, props.viewport));
-const actionIcons = { invite: '👥', trade: '🤝', wait: '⏳', thanks: '💬', sold: '✅', no: '❌', fixed: '🔒', kick: '🚪', dismiss: '🗑️' };
-const sentActions = [
-  { action: 'visit', icon: '🏠', label: 'offers.visitPlayer' },
-  { action: 'trade', icon: '🤝', label: 'offers.action.trade' },
-  { action: 'invite', icon: '👥', label: 'offers.action.invite' },
-  { action: 'thanks', icon: '💬', label: 'offers.action.thanks' },
-  { action: 'wait', icon: '⏳', label: 'offers.sellerWait' },
-  { action: 'no', icon: '❌', label: 'offers.action.no' },
-  { action: 'leave', icon: '🚪', label: 'offers.leaveParty' },
-] as const;
+const buttonLayouts = computed(() => readTradeButtonLayouts(props.trade.tradeButtons));
+const headerButtons: readonly TradeButtonId[] = ['ignore', 'remove'];
+const receivedButtons: readonly TradeButtonId[] = ['locate', 'ignore', 'remove'];
+const incomingOfferButtons = new Set<TradeButtonId>([...replyActions, 'dismiss']);
+const outgoingPlayerButtons = new Set<TradeButtonId>(['locate', 'repeat', 'visit', 'trade', 'invite', 'thanks', 'wait', 'no', 'leave', 'ignore']);
+
+function incomingButton(id: string, button: TradeButtonId): void {
+  if (button === 'locate' || button === 'ignore') void playerAction(id, button);
+  else if (button === 'remove') void removeRequest(id);
+  else if (button === 'confirm-sale') recordSale(id);
+  else if (incomingOfferButtons.has(button)) void act(id, button as OfferAction);
+}
+
+function messageButton(id: string, button: TradeButtonId): void {
+  if (button === 'remove') void removeRequest(id);
+  else if (outgoingPlayerButtons.has(button)) void playerAction(id, button as TradeChatAction);
+}
 const feed = computed(() => [
   ...props.trade.active.map(offer => ({ kind: 'offer' as const, id: offer.id, at: offer.lastReceivedAt, offer })),
   ...(props.trade.incomingMessages ?? []).map(message => ({ ...message, kind: 'received' as const, at: message.receivedAt, player: message.sender })),
@@ -224,23 +232,17 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
         <div class="offer-heading">
           <strong><OfferItemName :item="entry.offer.item" :player="entry.offer.buyer" :tooltip="itemPreviews?.[entry.id]" :viewport="viewport" :language="language" /> · <span class="offer-price"><span v-if="entry.offer.priceUnspecified" class="muted">{{t('offers.priceUnspecified')}}</span><template v-else>{{ priceFormat.format(entry.offer.amount) }} <CurrencyIcon :currency="entry.offer.currency" :language="language" /></template></span></strong>
           <span class="muted offer-time" :title="sentDateTime.format(entry.at)">{{ timeLabel(entry.at) }} <template v-if="entry.offer.repeats > 1">· ×{{ entry.offer.repeats }}</template></span>
-          <div class="offer-actions">
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click.stop="playerAction(entry.id, 'ignore')"><span aria-hidden="true">🚫</span></button>
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.removeRequest')" :aria-label="t('offers.removeRequest')" @click.stop="removeRequest(entry.id)"><span aria-hidden="true">🗑️</span></button>
-          </div>
+          <TradeActionBar v-if="entry.id !== trade.selectedId" class="offer-header-actions" :layout="buttonLayouts.incoming" direction="incoming"
+            :available="headerButtons" :disabled="busy !== null" :t="t" @click.stop @action="incomingButton(entry.id, $event)" />
         </div>
         <p class="status">{{ t('offers.location', { tab: entry.offer.section, column: entry.offer.column, row: entry.offer.row }) }}</p>
         <p v-if="conflicts(entry.offer)" class="status warn">{{ t('offers.conflict', { count: conflicts(entry.offer) }) }}</p>
         <TradeConversation v-if="trade.showTradeConversation !== false" :messages="entry.offer.conversation" :player="entry.offer.buyer" :language="language" :t="t"/>
         <template v-if="entry.id === trade.selectedId">
           <div class="offer-toolbar" @click.stop>
-            <ReplyLanguagePicker :value="entry.offer.replyLanguage" :detected="entry.offer.detectedReplyLanguage" :disabled="busy!==null" :t="t" @change="changeReplyLanguage(entry.offer,$event)"/>
-            <div class="offer-actions">
-              <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(entry.id)"><span aria-hidden="true">📍</span></button>
-              <button class="trade-icon" :title="t('sales.confirm')" :aria-label="t('sales.confirm')" @click="recordSale(entry.id)"><span aria-hidden="true">🧾</span></button>
-              <button v-for="(icon, action) in actionIcons" :key="action" class="trade-icon" type="button" :disabled="busy !== null"
-                :title="t('offers.action.' + action)" :aria-label="t('offers.action.' + action)" @click="act(entry.id, action)"><span aria-hidden="true">{{ icon }}</span></button>
-            </div>
+            <TradeActionBar :layout="buttonLayouts.incoming" direction="incoming" :disabled="busy !== null" :reply-language="entry.offer.replyLanguage"
+              :detected-language="entry.offer.detectedReplyLanguage" :t="t" @action="incomingButton(entry.id, $event)"
+              @language="changeReplyLanguage(entry.offer, $event)" />
           </div>
           <details class="offer-highlight-controls" @click.stop>
             <summary :title="t('offers.highlightButton')" :aria-label="t('offers.highlightButton')"><span aria-hidden="true">🔎</span></summary>
@@ -256,21 +258,15 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
           <strong><OfferItemName :item="entry.item" :player="entry.player" :tooltip="entry.kind === 'sent' ? entry.tooltip : undefined" :viewport="viewport" :language="language" /> · <span class="offer-price"><span v-if="entry.priceUnspecified" class="muted">{{t('offers.priceUnspecified')}}</span><template v-else>{{ priceFormat.format(entry.amount) }} <CurrencyIcon :currency="entry.currency" :language="language" /></template></span></strong>
           <span class="muted offer-time" :title="sentDateTime.format(entry.at)">{{ timeLabel(entry.at) }}</span>
         </div>
+        <p v-if="entry.kind === 'sent'" class="offer-counterparty">{{ t('offers.sellerName', { name: entry.player }) }}</p>
         <p v-if="entry.kind === 'received'" class="status">{{ t('offers.unknownLocation') }}</p>
         <TradeConversation v-if="trade.showTradeConversation !== false" :messages="entry.conversation" :player="entry.player" :language="language" :t="t"/>
-        <div class="offer-heading">
-          <div class="offer-actions">
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.checkPlayer')" :aria-label="t('offers.checkPlayer')" @click="playerAction(entry.id)"><span aria-hidden="true">📍</span></button>
-            <template v-if="entry.kind === 'sent'">
-              <ReplyLanguagePicker :value="entry.replyLanguage" :detected="entry.detectedReplyLanguage" :known="entry.sellerLanguage" :disabled="busy!==null" :t="t" @change="changeReplyLanguage(entry,$event)"/>
-              <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.repeatRequest')" :aria-label="t('offers.repeatRequest')" @click="playerAction(entry.id, 'repeat')"><span aria-hidden="true">🔁</span></button>
-              <button v-for="{ action, icon, label } in sentActions" :key="action" class="trade-icon" type="button"
-                :disabled="busy !== null" :title="t(label)" :aria-label="t(label)" @click="playerAction(entry.id, action)"><span aria-hidden="true">{{ icon }}</span></button>
-            </template>
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.ignorePlayer')" :aria-label="t('offers.ignorePlayer')" @click="playerAction(entry.id, 'ignore')"><span aria-hidden="true">🚫</span></button>
-            <button class="trade-icon" type="button" :disabled="busy !== null" :title="t('offers.removeRequest')" :aria-label="t('offers.removeRequest')" @click="removeRequest(entry.id)"><span aria-hidden="true">🗑️</span></button>
-          </div>
-        </div>
+        <TradeActionBar :layout="entry.kind === 'sent' ? buttonLayouts.outgoing : buttonLayouts.incoming" :direction="entry.kind === 'sent' ? 'outgoing' : 'incoming'"
+          :available="entry.kind === 'sent' ? undefined : receivedButtons" :disabled="busy !== null"
+          :reply-language="entry.kind === 'sent' ? entry.replyLanguage : undefined"
+          :detected-language="entry.kind === 'sent' ? entry.detectedReplyLanguage : undefined"
+          :known-language="entry.kind === 'sent' ? entry.sellerLanguage : undefined" :t="t"
+          @action="messageButton(entry.id, $event)" @language="changeReplyLanguage(entry, $event)" />
       </article>
       </template>
     </div>
@@ -295,5 +291,7 @@ onBeforeUnmount(() => { endDrag(); disarm(); if (timer) clearInterval(timer); ob
 </template>
 
 <style scoped>
+.offer-counterparty { margin: 3px 0 5px; font-size: 12px; color: var(--control-gold, #d5bd79); overflow-wrap: anywhere; }
+.offer-header-actions { width: auto; flex-shrink: 0; }
 .offer-time { white-space: nowrap; flex-shrink: 0; }
 </style>

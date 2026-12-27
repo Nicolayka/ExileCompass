@@ -1,3 +1,4 @@
+import { defaultTradeButtons, readTradeButtonLayouts, type TradeButtonLayouts } from '../../features/offers/button-layout';
 import { validCloneFrames, type CloneFrame } from '../../features/clone-frames';
 import { validNotificationAsset, validNotificationSound } from '../../../shared/notification-sound';
 import { defaultPriceMarker, validPriceMarker, type PriceMarkerAppearance } from '../../../shared/price-marker';
@@ -29,6 +30,8 @@ import { defaultFarmSettings, validFarmSettings, type FarmSettings } from '../..
 
 export type Settings = {
   cloneFrames: CloneFrame[];
+  cloneFramesEnabled: boolean;
+  cloneFramesOpacity: number;
   moduleHotkeys: ModuleHotkeys;
   endgame: EndgameSettings;
   farm: FarmSettings;
@@ -44,6 +47,7 @@ export type Settings = {
   sound: NotificationAudio;
   doNotDisturb: boolean;
   showTradeConversation: boolean;
+  tradeButtons: TradeButtonLayouts;
   showQuestHints: boolean;
   deletedSentTradeKeys: string[];
   /**
@@ -72,7 +76,7 @@ export type Settings = {
   /** Якорь сетки тайника в долях окна игры. Появляет рамку ячейки; без него подсветка не рисуется. */
   stashAnchor: { originX: number; originY: number; cellWidth: number; cellHeight: number } | null;
   stashTabs: StashTabProfile[];
-  priceCheck: { enabled: boolean; placement: 'center' | 'cursor'; maxListings: number; status: 'any' | 'online' | 'onlineleague'; marker: PriceMarkerAppearance; showSourceValues: boolean; highlightSelectedStats: boolean };
+  priceCheck: { opacity: number | null; enabled: boolean; placement: 'center' | 'cursor'; maxListings: number; status: 'any' | 'online' | 'onlineleague'; marker: PriceMarkerAppearance; showSourceValues: boolean; highlightSelectedStats: boolean };
   /** Позиции панелей внутри оверлея: игрок держит окно игры сбоку и ставит панели рядом. */
   panels: Record<string, PanelPlacement>;
   overlayHotkeys: {
@@ -93,6 +97,8 @@ export function defaultSettings(): Settings {
   return {
     version: SETTINGS_VERSION,
     cloneFrames: [],
+    cloneFramesEnabled: true,
+    cloneFramesOpacity: 1,
     moduleHotkeys: { ...moduleHotkeyDefaults },
     uiLanguage: 'auto',
     launchWithGame: false,
@@ -104,6 +110,7 @@ export function defaultSettings(): Settings {
     sound: { enabled: true, volume: 0.6, preset: 'classic' },
     doNotDisturb: false,
     showTradeConversation: true,
+    tradeButtons: defaultTradeButtons(),
     showQuestHints: true,
     deletedSentTradeKeys: [],
     areaGuide: { ...defaultAreaGuide },
@@ -118,7 +125,7 @@ export function defaultSettings(): Settings {
     showWindowFrame: false,
     stashAnchor: null,
     stashTabs: [],
-    priceCheck: { enabled: true, placement: 'center', maxListings: 10, status: 'online', showSourceValues: true, highlightSelectedStats: true, marker: { ...defaultPriceMarker } },
+    priceCheck: { opacity: null, enabled: true, placement: 'center', maxListings: 10, status: 'online', showSourceValues: true, highlightSelectedStats: true, marker: { ...defaultPriceMarker } },
     panels: {},
     overlayHotkeys: {
       openSettings: 'Shift+Space',
@@ -182,6 +189,8 @@ export function mergeSettings(raw: unknown, base: Settings = defaultSettings()):
   const settings: Settings = structuredClone(base);
   if (source.overlayTheme === 'ornate' || source.overlayTheme === 'simple') settings.overlayTheme = source.overlayTheme;
   if (Number.isInteger(source.windowOpacity) && Number(source.windowOpacity) >= 30 && Number(source.windowOpacity) <= 100) settings.windowOpacity = Number(source.windowOpacity);
+  if (typeof source.cloneFramesOpacity === 'number' && Number.isFinite(source.cloneFramesOpacity) && source.cloneFramesOpacity >= .2 && source.cloneFramesOpacity <= 1) settings.cloneFramesOpacity = source.cloneFramesOpacity;
+  if (typeof source.cloneFramesEnabled === 'boolean') settings.cloneFramesEnabled = source.cloneFramesEnabled;
   if (validCloneFrames(source.cloneFrames)) settings.cloneFrames = structuredClone(source.cloneFrames);
   else if (source.cloneFrames !== undefined) problems.push('cloneFrames: invalid frames');
   if (validEndgame(source.endgame)) settings.endgame = source.endgame;
@@ -216,6 +225,7 @@ export function mergeSettings(raw: unknown, base: Settings = defaultSettings()):
   if (typeof source.lastSeenChangelog === 'string' && /^\d{1,8}\.\d{1,8}\.\d{1,8}$/u.test(source.lastSeenChangelog)) settings.lastSeenChangelog = source.lastSeenChangelog;
   if (typeof source.doNotDisturb === 'boolean') settings.doNotDisturb = source.doNotDisturb;
   if(typeof source.showQuestHints==='boolean')settings.showQuestHints=source.showQuestHints;
+  if (source.tradeButtons !== undefined) settings.tradeButtons = readTradeButtonLayouts(source.tradeButtons);
   if (typeof source.showTradeConversation === 'boolean') settings.showTradeConversation = source.showTradeConversation;
   if (Array.isArray(source.deletedSentTradeKeys)) {
     settings.deletedSentTradeKeys = source.deletedSentTradeKeys.filter((key): key is string => typeof key === 'string' && /^[a-f0-9]{64}$/u.test(key)).slice(-2000);
@@ -281,6 +291,9 @@ export function mergeSettings(raw: unknown, base: Settings = defaultSettings()):
   }
 
   const priceCheck = source.priceCheck as Record<string, unknown> | undefined;
+  const priceOpacity = priceCheck?.opacity;
+  if (priceOpacity === null || (isNumber(priceOpacity) && Number.isInteger(priceOpacity) && priceOpacity >= 30 && priceOpacity <= 100)) settings.priceCheck.opacity = priceOpacity;
+  else if (priceOpacity !== undefined) problems.push('priceCheck.opacity: expected an integer from 30 to 100');
   if (priceCheck && typeof priceCheck.enabled === 'boolean') settings.priceCheck.enabled = priceCheck.enabled;
   if (priceCheck && Number.isInteger(priceCheck.maxListings) && (priceCheck.maxListings as number) >= 1 && (priceCheck.maxListings as number) <= 10) settings.priceCheck.maxListings = priceCheck.maxListings as number;
   else if (priceCheck?.maxListings !== undefined) problems.push('priceCheck.maxListings: нужно целое число от 1 до 10');

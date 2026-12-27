@@ -106,6 +106,15 @@ function magicBaseType(title: string, groups: ItemModGroup[]): string {
   return base;
 }
 
+/** Quality decorations are part of the displayed title, while trade uses the exact catalog base. */
+export function qualityBaseType(title: string, catalog: BaseCatalog, itemClass?: string): string {
+  const plain = title.replace(/^Superior\s+/iu, '').replace(/\s+высокого качества$/iu, '');
+  if (plain === title) return title;
+  const base = resolveBaseType(plain, catalog, itemClass);
+  const normalize = (value: string) => value.normalize('NFC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase();
+  return base && normalize(base) === normalize(plain) ? base : title;
+}
+
 /**
  * Разбор строки предмета из буфера обмена клиента POE2 1.0.
  *
@@ -210,7 +219,9 @@ export function parseItemString(raw: string, catalog?: BaseCatalog): ParsedItem 
     name: identity.length > 1 ? identity[0]! : null,
     baseType: normalizeRarity(rarityMatch?.[2]?.trim() ?? '') === 'magic' && identity.length === 1
       ? (resolveBaseType(identity[0]!, catalog?.locale === locale ? catalog : bundledCatalog(locale), classMatch?.[2]?.trim()) ?? magicBaseType(identity[0]!, groups))
-      : identity.at(-1) ?? 'unknown',
+      : properties.some(property => /^(?:Quality|Качество)$/u.test(property.label) && (num(property.value.replace(/^\+/u, '')) ?? 0) > 0)
+        ? qualityBaseType(identity.at(-1) ?? 'unknown', catalog?.locale === locale ? catalog : bundledCatalog(locale), classMatch?.[2]?.trim())
+        : identity.at(-1) ?? 'unknown',
     ilvl,
     stackSize,
     properties,

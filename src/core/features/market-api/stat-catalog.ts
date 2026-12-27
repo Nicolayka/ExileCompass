@@ -1,4 +1,4 @@
-import { compileStatTemplate as compile,statTextVariants, normalizeStatText } from './stat-values';
+import { compileStatTemplate as compile,statTextVariants, normalizeStatText, tradeStatId } from './stat-values';
 import {aggregateItemStats} from './aggregate-item-stats';
 import { propertyKey, firstNumber, meanDamage, requirementProperties, weaponDamage, isWeapon, propertyFilters, corruptedProperty } from '../price-check/item-properties';
 import { copiedGemSockets } from '../price-check/gem-sockets';
@@ -30,6 +30,8 @@ export type SelectedStat = { row: number; id: string; min?: number; max?: number
 /** Includes catalogue IDs grouped under one visible unique modifier. */
 export const statCandidateForId = (row: ItemStatRow, id: string): StatCandidate | undefined =>
   row.candidates.find(candidate => candidate.id === id || candidate.alternativeIds?.includes(id));
+export const isSelectableStat = (row: ItemStatRow, candidate: StatCandidate): boolean =>
+  !row.fixedValue || row.sourceKind === 'unique' || (candidate.id.includes('|') && !candidate.values.length);
 const normalized = (text: string) => text.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase();
 const snapshots = { ru, en };
 const bundled = new Map<Lang, StatCatalog>();
@@ -43,7 +45,7 @@ export function parseStatCatalog(payload: unknown, locale: Lang, updatedAt: numb
   if (!Array.isArray(groups)) throw new Error('Invalid stat catalog');
   const entries = new Map<string, StatEntry>();
   for (const group of groups) for (const entry of Array.isArray(group?.entries) ? group.entries : []) {
-    if (typeof entry?.id !== 'string' || typeof entry.text !== 'string' || !entry.text.trim() || entry.text.length > 5000 || !/^[a-z]+\.[a-zA-Z0-9_]+$/.test(entry.id) || entry.option) continue;
+    if (typeof entry?.id !== 'string' || typeof entry.text !== 'string' || !entry.text.trim() || entry.text.length > 5000 || !tradeStatId.test(entry.id) || entry.option) continue;
     if (entry.id.startsWith('pseudo.') || entry.id.startsWith('property.')) continue;
     entries.set(entry.id, { id: entry.id, text: stripBilingual(entry.text, locale), type: typeof entry.type === 'string' ? entry.type : entry.id.split('.')[0] });
   }
@@ -89,6 +91,7 @@ export function matchItemStats(item: ParsedItem, catalog: StatCatalog = bundledS
   for (const source of sources) {
     const segments = itemTextSegments(source.text);
     const displayText = segments.map(segment => segment.text).join('');
+    const fixedValue = fixedValueStat(source.text).fixedValue;
     const clean = normalizeStatText(displayText.replace(/(?<=\d)\(\s*[+-]?\d+(?:[.,]\d+)?\s*[-–]\s*[+-]?\d+(?:[.,]\d+)?\s*\)/g, ''));
     let candidates: StatCandidate[] = [];
     const corruption = !source.known && /^(?:corrupted|оскверн[её]но?)$/iu.test(source.text.trim());
@@ -124,11 +127,12 @@ export function matchItemStats(item: ParsedItem, catalog: StatCatalog = bundledS
     const lineIndex = original.findIndex((line, index) => index > bodyStart && (source.requirement || !usedLines.has(index)) && (source.propertyIndex !== undefined
       ? line.startsWith(normalized(item.properties[source.propertyIndex]!.label) + ':') : line === normalized(source.text)));
     if (lineIndex >= 0) usedLines.add(lineIndex);
-    const sourceKind = sourceKinds.get(lineIndex);
+    const sourceKind = sourceKinds.get(lineIndex) ?? (normalizeRarity(item.rarity) === 'unique' && source.propertyIndex === undefined && !corruption ? 'unique' : undefined);
+    if (sourceKind === 'rune') candidates = candidates.filter(candidate => candidate.id.startsWith('rune.') || candidate.type === 'rune' || candidate.type === 'augment');
     if (sourceKind === 'implicit') candidates = candidates.filter(candidate => candidate.type === 'implicit');
     // Unique modifiers cannot be crafted/fractured. The trade catalogue can expose
     // several internal stats with exactly the same wording: search them as alternatives.
-    if (sourceKind === 'unique' || (normalizeRarity(item.rarity) === 'unique' && source.propertyIndex === undefined && sourceKind !== 'implicit')) {
+    if (sourceKind === 'unique') {
       const uniqueExplicit = candidates.filter(candidate => candidate.type === 'explicit');
       if (uniqueExplicit.length) {
         const grouped = new Map<string, StatCandidate>();
@@ -153,7 +157,7 @@ export function matchItemStats(item: ParsedItem, catalog: StatCatalog = bundledS
     candidates=[...visible.values()];
     const explicit = candidates.filter(candidate => candidate.type === 'explicit');
     const preferred = candidates.length === 1 ? candidates[0] : explicit.length === 1 && (source.explicitGroup || candidates.every(candidate => ['explicit', 'fractured', 'crafted', 'desecrated'].includes(candidate.type) && candidate.id.split('.').slice(1).join('.') === explicit[0]!.id.split('.').slice(1).join('.'))) ? explicit[0] : undefined;
-    rows.push({ key: rows.length, text: displayText, segments, sourceKind, ...(fixedValueStat(source.text).fixedValue?{fixedValue:true}:{}), candidates, ...(source.affix ? { affix: source.affix } : {}), ...(preferred ? { preferredId: preferred.id } : {}), ...(lineIndex >= 0 ? { lineIndex } : {}), ...(source.propertyIndex !== undefined ? { propertyIndex: source.propertyIndex } : {}) });
+    rows.push({ key: rows.length, text: displayText, segments, sourceKind, ...(fixedValue?{fixedValue:true}:{}), candidates, ...(source.affix && sourceKind !== 'rune' ? { affix: source.affix } : {}), ...(preferred ? { preferredId: preferred.id } : {}), ...(lineIndex >= 0 ? { lineIndex } : {}), ...(source.propertyIndex !== undefined ? { propertyIndex: source.propertyIndex } : {}) });
   }
   {
     // Damage and attack-speed properties are authoritative, including new weapon classes.
@@ -187,7 +191,7 @@ export function validateSelectedStats(rows: ItemStatRow[], raw: unknown): Select
     if (!selection || !Number.isInteger(selection.row) || typeof selection.id !== 'string') throw new Error('Invalid stat filter');
     const row = rows.find(row => row.key === selection.row);
     const candidate = row && statCandidateForId(row, selection.id);
-    if (row?.fixedValue || !candidate || seen.has(candidate.id)) throw new Error('Unknown or duplicate stat filter');
+    if (!row || !candidate || !isSelectableStat(row, candidate) || seen.has(candidate.id)) throw new Error('Unknown or duplicate stat filter');
     seen.add(candidate.id);
     const result: SelectedStat = { row: selection.row, id: candidate.id, ...(candidate.type === 'base-skill' ? { kind: 'base-skill' as const } : candidate.id === 'property.ilvl' ? { kind: 'item-level' as const } : candidate.id === 'property.gem_sockets' ? { kind: 'gem-sockets' as const } : candidate.id.startsWith('property.') && propertyFilters[candidate.id.slice(9)] ? { kind: 'property' as const } : {}) };
     if (candidate.alternativeIds?.length) result.alternativeIds = [...candidate.alternativeIds];

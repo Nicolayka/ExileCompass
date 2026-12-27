@@ -8,7 +8,7 @@ export function socketCountText(text: string): string {
 export function itemTextSegments(text: string): ItemTextSegment[] {
   text = socketCountText(text);
   const segments: ItemTextSegment[] = []; let start = 0;
-  const flags = /([+-]?\d+(?:[.,]\d+)?)\s*\(\s*(unmet|augmented)\s*\)/gi;
+  const flags = /([+-]?\d+(?:[.,]\d+)?%?)\s*\(\s*(unmet|augmented)\s*\)/gi;
   for (const match of text.matchAll(flags)) {
     if (match.index! > start) segments.push({ text: text.slice(start, match.index), tone: 'normal' });
     segments.push({ text: match[1]!, tone: match[2]!.toLowerCase() as 'unmet' | 'augmented' });

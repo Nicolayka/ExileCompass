@@ -1,7 +1,7 @@
 import ru from '../../../../data/item-bases.ru.json';
 import en from '../../../../data/item-bases.en.json';
 import type { Lang } from '../../../shared/types';
-export type BaseCatalog = { locale: Lang; updatedAt: number; types: string[]; groups?: Array<{ id: string; types: string[] }> };
+export type BaseCatalog = { locale: Lang; updatedAt: number; types: string[]; groups?: Array<{ id: string; types: string[] }>; uniques?: Array<{ name: string; type: string }> };
 const normalized = (value: string) => value.normalize('NFC').replace(/\s+/gu, ' ').trim().toLowerCase();
 const indexes = new WeakMap<BaseCatalog, Array<{ type: string; key: string; groups: string[] }>>();
 const classGroups: Record<string, string> = {};
@@ -17,17 +17,26 @@ export function parseBaseCatalog(payload: unknown, locale: Lang, updatedAt: numb
   const result = (payload as { result?: unknown })?.result;
   if (!Array.isArray(result)) throw new Error('Invalid item catalog');
   const types = new Set<string>();
+  const uniques = new Map<string, { name: string; type: string }>();
   const groups: NonNullable<BaseCatalog['groups']> = [];
   for (const group of result) {
     if (!Array.isArray(group?.entries)) continue;
     const groupTypes = new Set<string>();
     for (const entry of group.entries) {
-      if (typeof entry?.type === 'string' && entry.type.trim() && entry.type.length <= 300 && !entry.name && !entry.flags?.unique) { types.add(entry.type.trim()); groupTypes.add(entry.type.trim()); }
+      if (typeof entry?.type !== 'string' || !entry.type.trim() || entry.type.length > 300) continue;
+      const type = entry.type.trim();
+      if (entry.flags?.unique && typeof entry.name === 'string' && entry.name.trim() && entry.name.length <= 300) {
+        const name = entry.name.trim();
+        uniques.set(`${name}\n${type}`, { name, type });
+      } else if (!entry.name && !entry.flags?.unique) {
+        types.add(type);
+        groupTypes.add(type);
+      }
     }
     if (typeof group.id === 'string' && groupTypes.size) groups.push({ id: group.id, types: [...groupTypes] });
   }
   if (!types.size || types.size > 50000) throw new Error('Empty or oversized item catalog');
-  return { locale, updatedAt, types: [...types], ...(groups.length ? { groups } : {}) };
+  return { locale, updatedAt, types: [...types], ...(groups.length ? { groups } : {}), ...(uniques.size ? { uniques: [...uniques.values()] } : {}) };
 }
 export function bundledCatalog(locale: Lang): BaseCatalog { return bundled[locale]; }
 const bundled: Record<Lang, BaseCatalog> = {

@@ -1,7 +1,16 @@
+import { Pob2Engine } from './pob2-engine';
+import { loadBuildSource } from './build-import-source';
+import { exportBuildDocument } from '../core/features/build-document';
+import { readSkillName } from './skill-name-reader';
+import { CloneFrameDragSession, type CloneFrameDragRequest } from '../core/features/clone-frame-drag';
+import { cloneFramePointerButtons } from './clone-frame-pointer';
+import { SkillSlotProfiles } from './skill-slot-profiles';
+import { readTradeButtonLayouts, validTradeButtonLayouts } from '../core/features/offers/button-layout';
 import { exileUiRepository } from '../core/features/exile-ui-notice';
+import { buildCatalogueRepository } from '../core/features/build-catalogue-notice';
 import { validCloneFrames, skillBarCaptureArea } from '../core/features/clone-frames';
 import { CloneFrameReader } from './clone-frame-reader';
-import {campaignContributionLinks} from '../shared/community';
+import { buildFeedbackLinks, campaignContributionLinks } from '../shared/community';
 import {validTemple,templeRooms,type TemplePlan} from '../core/features/temple';
 import {templeDocument,parseTempleDocument,type TempleDocument} from '../core/features/temple-document';
 import {scanChaosOptions} from './chaos-scan';
@@ -66,7 +75,8 @@ import { StashNavigator } from '../core/features/stash/navigation';
 import { stashNative } from './stash-navigation';
 import { parseKeyPair } from '../core/platform/hotkeys/key-pair';
 import { PriceShortcut } from './price-shortcut';
-import { captureHoveredItem, type CaptureError, type CaptureTarget } from '../core/features/price-check/capture';
+import { captureContextError, captureHoveredItem, type CaptureError, type CaptureTarget } from '../core/features/price-check/capture';
+import { groundItemBases, type GroundItemBase } from '../core/features/price-check/ground-item';
 import { validPriceMarker } from '../shared/price-marker';
 import { itemCapturePort } from './item-capture';
 import { OfferBook } from '../core/features/offers/book';
@@ -84,6 +94,7 @@ import { validEmotionInventory } from '../core/features/instilling';
 import { readTribute, type RitualQuote } from '../core/features/ritual';
 import { normalizeRarity } from '../core/features/price-check/item-parser';
 import { readAtlasScreen } from './atlas-reader';
+import { recognizeSekhemaTooltip } from '../core/features/sekhema-tooltip';
 import { atlasAverage, atlasMapIds, matchAtlasScreen, type AtlasCard } from '../core/features/atlas-guide';
 import { campaignRoute } from '../core/features/campaign-route';
 import { campaignGuide, validAreaGuide } from '../core/features/area-guide';
@@ -114,7 +125,7 @@ import {
 } from '../shared/ipc';
 import { HotkeyRegistry } from './hotkeys';
 import { createOverlay, type Overlay } from './overlay-window';
-import { openSettingsWindow, hideSettingsForStashFrame, isSettingsSender, hideSettingsWindow, configureSettingsWindowState } from './settings-window';
+import { openSettingsWindow, openBuildsWindow, isBuildsSender, hideBuildsForCapture, hideSettingsForStashFrame, isSettingsSender, hideSettingsWindow, configureSettingsWindowState } from './settings-window';
 import { shouldShowChangelog } from '../shared/changelog';
 import { buildSnapshot, findGamePaths } from './snapshot';
 import { ProfileStorage } from './profile-storage';
@@ -139,7 +150,7 @@ const settingsStore = new SettingsStore(() => profile.directory);
 const favoriteStore = new FavoriteStore(() => profile.file('saved-searches.json'));
 const recentFilterStore=new RecentFiltersStore(()=>profile.file('recent-filters.json'));
 const companionStore = new CompanionStore(() => profile.file('companion.json'));
-function saveCompanion(state:import('../core/features/companion').CompanionState){companionStore.save(state);overlay?.send(IpcChannel.companionChanged,null);}
+function saveCompanion(state:import('../core/features/companion').CompanionState){companionStore.save(state);for(const window of BrowserWindow.getAllWindows())if(!window.isDestroyed())window.webContents.send(IpcChannel.companionChanged,null);}
 function rememberCaptured(text:string):void {try {const s=companionStore.load();rememberItem(s,text,randomUUID(),Date.now());saveCompanion(s);}catch{diag.log('warn','companion','History could not be saved');}}
 const searchToolsStore = new SearchToolsStore(() => profile.file('search-tools.json'));
 function broadcastFavorites(): void {
@@ -177,7 +188,7 @@ function observeLeague(raw: string): void {
   const league = leagueFromLog(line.message, entries); if (league) detectedLeague = league;
 }
 let priceSearchId = 0;
-let priceSearch: { id: string; text: string; cursor: { x: number; y: number }; sourceMarker?: PriceCheckView['sourceMarker']; rows: ItemStatRow[]; filters: SelectedStat[]; busy: boolean; version: number; panel: Rect | null; page?: number; sort?: PriceSort; order?: PriceOrder; queryKey?: string; resultQuery?: PriceSearchResult; whispers?: Map<string, string>; sent?: Set<string>; baseType?: string; league?: string; status?: 'any' | 'online' | 'onlineleague'; actualLeague?: string; actualStatus?: 'any' | 'online' | 'onlineleague'; actualBaseType?: string; favoriteName?: string; marketItem?: ParsedItem; marketBody?: SearchBody; marketOptions?: Pick<MarketSearchDraft, 'price' | 'rarity' | 'category' | 'match' | 'minMatches'> } | null = null;
+let priceSearch: { id: string; text: string; cursor: { x: number; y: number }; sourceMarker?: PriceCheckView['sourceMarker']; rows: ItemStatRow[]; filters: SelectedStat[]; busy: boolean; version: number; panel: Rect | null; page?: number; sort?: PriceSort; order?: PriceOrder; queryKey?: string; resultQuery?: PriceSearchResult; whispers?: Map<string, string>; sent?: Set<string>; baseType?: string; league?: string; status?: 'any' | 'online' | 'onlineleague'; actualLeague?: string; actualStatus?: 'any' | 'online' | 'onlineleague'; actualBaseType?: string; favoriteName?: string; ground?: GroundItemBase[]; marketItem?: ParsedItem; marketBody?: SearchBody; marketOptions?: Pick<MarketSearchDraft, 'price' | 'rarity' | 'category' | 'match' | 'minMatches'> } | null = null;
 const diag = new Diagnostics(() => profile.directory);
 
 function initializeProfile(): void {
@@ -234,7 +245,7 @@ function pointerInsidePrice(): boolean {
 const priceShortcut = new PriceShortcut(() => {
   void priceCheckHovered();
 }, () => currentGameWindow(settingsStore.load()).foreground, () => {
-  if (priceSearch?.marketItem || overlayInteractive || pointerInsidePrice() || !overlay?.isVisible()) return;
+  if ((priceSearch?.marketItem && !priceSearch.ground) || overlayInteractive || pointerInsidePrice() || !overlay?.isVisible()) return;
   const game = currentGameWindow(settingsStore.load());
   const point = screen.getCursorScreenPoint();
   const bounds = game.detected;
@@ -258,6 +269,8 @@ const offerController = new OfferController(offers, {
 let tradeTimer: NodeJS.Timeout | null = null;
 let tradeRevision = 0;
 
+let cloneFrameDrag: {session:CloneFrameDragSession;timer:ReturnType<typeof setInterval>}|null=null;
+function cancelCloneFrameDrag(){cloneFrameDrag?.session.cancel();}
 let stashFrame: StashFrameView | null = null;
 let stashFrameId = 0;
 let frameEditor: { size: { width: number; height: number }; resolve: (anchor: StashAnchor | null) => void; restore: () => void; resume: () => void } | null = null;
@@ -299,8 +312,8 @@ void app.whenReady().then(() => {
       } catch { /* A failed window read must not dismiss a new search. */ }
     }, 0);
   });
-  overlay.window.webContents.on('render-process-gone', () => { equippedCapture = null; endStashFrame(); });
-  overlay.window.webContents.on('did-start-loading', () => { equippedCapture = null; if (frameEditor) endStashFrame(); });
+  overlay.window.webContents.on('render-process-gone', () => { equippedCapture = null; cancelCloneFrameDrag(); endStashFrame(); });
+  overlay.window.webContents.on('did-start-loading', () => { equippedCapture = null; cancelCloneFrameDrag(); if (frameEditor) endStashFrame(); });
   overlay.window.webContents.once('did-finish-load', () => {
     rendererLoadedAt = Date.now();
     diag.log('info', 'overlay', 'renderer загружен');
@@ -323,6 +336,9 @@ void app.whenReady().then(() => {
   for (const problem of settingsStore.problems) {
     diag.log('warn', 'settings', problem);
   }
+
+  // Режим проверки окна настроек: открыть его сразу, чтобы оформление можно было снять снимком.
+  if (process.env.MR_SMOKE_SETTINGS === '1') openSettingsWindow();
 
   if (process.env.MR_SMOKE === '1') {
     let reported = false;
@@ -372,6 +388,8 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  pob2Engine.stop();
+  cancelCloneFrameDrag();
   cloneFrameReader.stop();
   trialMapReader.stop();
   farmPauseReader.stop();
@@ -402,6 +420,7 @@ function tradeState(newRequestDirection?: TradeState['newRequestDirection'], new
   const settings = settingsStore.load();
   return { ...offers.snapshot(), revision: tradeRevision, logStatus: tradeLog.status, doNotDisturb: settings.doNotDisturb,
     showTradeConversation: settings.showTradeConversation,
+    tradeButtons: readTradeButtonLayouts(settings.tradeButtons),
     sound: { ...settings.sound }, notify: !!newRequestDirection && !settings.doNotDisturb, newOfferId, newRequestDirection };
 }
 
@@ -444,12 +463,14 @@ function scanCampaignRewardHistory(): void {
 }
 let farm: FarmJournal | undefined;
 let farmEnabled = false;
+const pob2Engine = new Pob2Engine({appRoot:app.getAppPath(),profileDirectory:profile.directory,hostPath:path.join(app.getAppPath().replace(/\.asar$/iu,'.asar.unpacked'),'assets','pob2','host.cjs')});
 const cloneFrameReader = new CloneFrameReader(path.join(app.getAppPath(), 'assets', 'clone-frames.ps1'));
 let cloneFrameReading = false, cloneFrameLastRead = 0;
 const farmPauseReader = new FarmPauseReader(path.join(app.getAppPath(), 'assets', 'farm-pause-reader.ps1'));
 const trialMapReader = new FarmPauseReader(path.join(app.getAppPath(), 'assets', 'farm-pause-reader.ps1'),'trial-map');
 const trialAutoOpen = new SekhemaAutoOpen();
 let trialCapturePending = false;
+let relicCapturePending = false;
 const trialMapVisibility = new SekhemaMapVisibility();
 let trialMapWatch = false, trialVisible = false;
 function sendTrialMapVisibility(value:boolean|null):void {
@@ -720,6 +741,7 @@ function pollTradeLog(): void {
 
 const trackedSettingsWindows = new WeakSet<BrowserWindow>();
 function showSettings(): void {
+  cancelCloneFrameDrag();
   if (frameEditor) endStashFrame();
   const window = openSettingsWindow();
   if (window.webContents.isLoading()) {
@@ -727,7 +749,7 @@ function showSettings(): void {
   }
   if (!trackedSettingsWindows.has(window)) {
     trackedSettingsWindows.add(window);
-    window.once('closed', () => { endStashFrame(); syncGameWindow(); });
+    window.once('closed', () => { cancelCloneFrameDrag(); endStashFrame(); syncGameWindow(); });
   }
   syncGameWindow();
 }
@@ -887,7 +909,7 @@ function toView(outcome: PriceCheckOutcome): PriceCheckView {
 /** Price only the immutable text returned by the current capture, never reread an old clipboard. */
 async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint(), existing?: NonNullable<typeof priceSearch>, publish = true, capture?: CaptureTarget): Promise<PriceCheckView> {
   const settings = settingsStore.load();
-  if (!existing?.marketItem && !settings.priceCheck.enabled) return { state: 'disabled', ranAt: Date.now() };
+  if ((!existing?.marketItem || existing.ground) && !settings.priceCheck.enabled) return { state: 'disabled', ranAt: Date.now() };
   if(!existing && validItemText(text))rememberCaptured(text);
   const parsed = existing?.marketItem ?? parseItemString(text);
   const locale = parsed.locale;
@@ -906,7 +928,7 @@ async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint
   const version = ++context.version;
   const outcome = await runPriceCheck({
     marketItem: context.marketItem,
-    marketBody: context.marketBody,
+    marketBody: context.ground && parsed.name ? { query: { status: { option: status }, name: parsed.name }, sort: { price: 'asc' } } : context.marketBody,
     rarity: context.marketOptions?.rarity,
     category: context.marketOptions?.category,
     price: context.marketOptions?.price,
@@ -926,7 +948,7 @@ async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint
     status,
   });
   void baseCatalogs.refreshIfStale(locale).then(() => statCatalogs.refreshIfStale(locale));
-  if (!context.marketItem && !settingsStore.load().priceCheck.enabled) return { state: 'disabled', ranAt: Date.now() };
+  if ((!context.marketItem || context.ground) && !settingsStore.load().priceCheck.enabled) return { state: 'disabled', ranAt: Date.now() };
   if (outcome.kind === 'ok') {
     const whispers = context.whispers ??= new Map<string, string>();
     for (const listing of outcome.listings) {
@@ -948,7 +970,10 @@ async function priceCheckText(text: string, cursor = screen.getCursorScreenPoint
   view.sort = context.sort ?? 'price'; view.order = context.order ?? 'asc';
   view.searchVersion = version;
   view.totalMatches = outcome.kind === 'ok' || outcome.kind === 'no-results' ? outcome.total : null;
-  if (context.marketItem) {
+  if (context.ground) {
+    view.groundItem = true;
+    view.item ??= { class: '', name: parsed.name, baseType: parsed.baseType, rarity: parsed.rarity, ilvl: null, mods: 0, unresolved: 0 };
+  } else if (context.marketItem) {
     view.marketSearch = true;
     view.marketImported = !!context.marketBody;
     view.item ??= { class: '', name: null, baseType: parsed.baseType, rarity: parsed.rarity, ilvl: null, mods: 0, unresolved: 0 };
@@ -993,6 +1018,7 @@ function settingsView(): SettingsView {
     stashTabs: structuredClone(settings.stashTabs),
     doNotDisturb: settings.doNotDisturb,
     showTradeConversation: settings.showTradeConversation,
+    tradeButtons: readTradeButtonLayouts(settings.tradeButtons),
     sound: { ...settings.sound },
     windowCorrection: { ...settings.windowCorrection },
     showWindowFrame: settings.showWindowFrame,
@@ -1017,8 +1043,11 @@ function settingsView(): SettingsView {
     farm: { ...settings.farm },
     endgame: settings.endgame,
     pricePlacement: settings.priceCheck.placement,
+    priceWindowOpacity: settings.priceCheck.opacity,
     priceMarkerAppearance: { ...settings.priceCheck.marker },
     cloneFrames: structuredClone(settings.cloneFrames),
+    cloneFramesEnabled: settings.cloneFramesEnabled,
+    cloneFramesOpacity: settings.cloneFramesOpacity,
     priceShowSourceValues: settings.priceCheck.showSourceValues,
     priceHighlightSelectedStats: settings.priceCheck.highlightSelectedStats,
     panels: { ...settings.panels },
@@ -1026,10 +1055,42 @@ function settingsView(): SettingsView {
 }
 
 let hoveredPriceBusy = false;
+let groundRetryTarget: CaptureTarget | undefined;
 let playerCheckBusy = false;
 
 function captureFailure(code: CaptureError): PriceCheckView {
   return { state: 'copy-error', captureError: code, ranAt: Date.now() };
+}
+async function priceGroundItem(target: CaptureTarget): Promise<PriceCheckView> {
+  const enabled = () => settingsStore.load().priceCheck.enabled;
+  const check = () => enabled() ? captureContextError(target, itemCapturePort(enabled).target()) : 'disabled';
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const before = check();
+  if (before) return captureFailure(before);
+  const script = path.join(app.getAppPath().replace(/\.asar$/i, '.asar.unpacked'), 'assets', 'farm-pause-reader.ps1');
+  const lines = await readAtlasScreen(script, target.processId, target.bounds, target.cursor, 'ground-item');
+  const after = check();
+  if (after) return captureFailure(after);
+  const language = activeLang();
+  const choices = groundItemBases(lines, [baseCatalogs.get(language), baseCatalogs.get(language === 'ru' ? 'en' : 'ru')]);
+  const cursor = screen.screenToDipPoint(target.cursor);
+  const bounds = overlay?.window.getContentBounds() ?? { x: 0, y: 0, width: 0, height: 0 };
+  const placement = { at: { x: cursor.x - bounds.x, y: cursor.y - bounds.y },
+    area: { x: 0, y: 0, width: bounds.width, height: bounds.height } };
+  if (!choices.length) return { state: 'ground-unreadable', ranAt: Date.now(), ...placement };
+  const context: NonNullable<typeof priceSearch> = { id: String(++priceSearchId), text: '', cursor, rows: [], filters: [],
+    busy: false, version: 0, panel: null, ground: choices };
+  priceSearch = context;
+  const choice = choices[0];
+  if (choices.length === 1 && choice) {
+    context.marketItem = groundMarketItem(choice);
+    return priceCheckText('', cursor, context, false);
+  }
+  return { state: 'ground-choice', groundItem: true, groundChoices: choices.map(choice => choice.name ?? choice.type), ranAt: Date.now(),
+    checkId: context.id, searchVersion: context.version, ...placement };
+}
+function groundMarketItem(choice: GroundItemBase): ParsedItem {
+  return { ...marketItem(choice.locale, choice.type, choice.name ? 'unique' : ''), name: choice.name ?? null };
 }
 function showMarketWindow(): void {
   if (frameEditor) return;
@@ -1052,13 +1113,26 @@ async function priceCheckHovered(): Promise<PriceCheckView> {
   const resumeOverlay = overlay?.suspendForCapture();
   overlay?.send(IpcChannel.priceCheckClear, null);
   try {
-    const result = await captureHoveredItem(itemCapturePort(() => settingsStore.load().priceCheck.enabled));
+    const port = itemCapturePort(() => settingsStore.load().priceCheck.enabled);
+    const previousGroundTarget = groundRetryTarget;
+    groundRetryTarget = undefined;
+    if (previousGroundTarget && !captureContextError(previousGroundTarget, port.target())) {
+      const view = await priceGroundItem(previousGroundTarget);
+      if (view.state === 'ground-unreadable') groundRetryTarget = previousGroundTarget;
+      if (!view.captureError) overlay?.send(IpcChannel.priceCheckResult, view);
+      return view;
+    }
+    const result = await captureHoveredItem(port);
     if (result.kind === 'ok') {
       return await priceCheckText(result.text, screen.screenToDipPoint(result.target.cursor), undefined, true, result.target);
     }
-    const view = captureFailure(result.code);
+    let view = captureFailure(result.code);
+    if (result.code === 'copy-timeout' && result.target && process.platform === 'win32') {
+      groundRetryTarget = result.target;
+      view = { state: 'ground-ready', ranAt: Date.now() };
+    }
     // Do not surface a popup over another application after Alt+Tab.
-    if (!['no-game', 'focus-lost', 'disabled'].includes(result.code)) overlay?.send(IpcChannel.priceCheckResult, view);
+    if (!['no-game', 'focus-lost', 'disabled', 'target-changed', 'cursor-moved'].includes(result.code)) overlay?.send(IpcChannel.priceCheckResult, view);
     diag.log('info', 'item-capture', result.code);
     return view;
   } catch {
@@ -1143,7 +1217,7 @@ function registerIpc(): void {
   });
   ipcMain.handle(IpcChannel.stashFrameEdit, (event, draft: StashFrameDraft) => {
     if (!isSettingsSender(event.sender)) throw new Error('Settings only');
-    if (frameEditor || hoveredPriceBusy || stashNavigationBusy) throw new Error('Editor busy');
+    if (cloneFrameDrag || frameEditor || hoveredPriceBusy || stashNavigationBusy) throw new Error('Editor busy');
     const state = currentGameWindow(settingsStore.load());
     if (!validFrameDraft(draft) || !state.detected || !state.bounds || state.minimized || !overlay || !rendererLoadedAt) throw new Error('Cannot edit stash frame');
     stashNavigator?.disarm();
@@ -1327,6 +1401,10 @@ function registerIpc(): void {
     await shell.openExternal(RELEASES_PAGE);
   });
   ipcMain.handle(IpcChannel.campaignContributionOpen,async(event,target:unknown)=>{if(!updateSender(event.sender)||(target!=='github'&&target!=='discord'))throw Error('Invalid contribution target');await shell.openExternal(campaignContributionLinks[target]);});
+  ipcMain.handle(IpcChannel.buildFeedbackOpen, async (event, target: unknown) => {
+    if (!isBuildsSender(event.sender) || (target !== 'github' && target !== 'discord')) throw new Error('Invalid build feedback target');
+    await shell.openExternal(buildFeedbackLinks[target]);
+  });
   ipcMain.handle(IpcChannel.supportOpen, async event => {
     if (!isSettingsSender(event.sender)) throw new Error('Settings only');
     await shell.openExternal('https://discord.gg/9kdv7sntmn');
@@ -1416,12 +1494,23 @@ function registerIpc(): void {
     try { await priceCheckText(context.text, context.cursor, context); return { ok: priceSearch === context, code: priceSearch === context ? 'ready' : 'stale' }; }
     finally { context.busy = false; }
   });
-  ipcMain.handle(IpcChannel.priceBrowse, async (event, id: string, version: number, options: { page?: number; sort?: PriceSort; order?: PriceOrder }) => {
+  ipcMain.handle(IpcChannel.priceBrowse, async (event, id: string, version: number, options: { page?: number; sort?: PriceSort; order?: PriceOrder; groundChoice?: number }) => {
     const context = priceSearch;
     if (event.sender !== overlay?.window.webContents || !context || context.id !== id || context.version !== version) return { ok: false, code: 'stale' };
-    if (!context.marketItem && !settingsStore.load().priceCheck.enabled) return { ok: false, code: 'disabled' };
+    if ((!context.marketItem || context.ground) && !settingsStore.load().priceCheck.enabled) return { ok: false, code: 'disabled' };
     if (context.busy || hoveredPriceBusy || frameEditor || stashNavigationBusy) return { ok: false, code: 'busy' };
     if (!options || typeof options !== 'object' || options.page !== undefined && (!Number.isInteger(options.page) || options.page < 0 || !context.resultQuery || options.page * settingsStore.load().priceCheck.maxListings >= context.resultQuery.result.length)) return { ok: false, code: 'invalid' };
+    if (options.groundChoice !== undefined) {
+      const choice = Number.isInteger(options.groundChoice) ? context.ground?.[options.groundChoice] : undefined;
+      if (!choice || context.marketItem) return { ok: false, code: 'invalid' };
+      context.marketItem = groundMarketItem(choice);
+      context.busy = true;
+      try {
+        await priceCheckText('', context.cursor, context);
+        return { ok: priceSearch === context, code: priceSearch === context ? 'ready' : 'stale' };
+      } finally { context.busy = false; }
+    }
+    if (context.ground && !context.marketItem) return { ok: false, code: 'invalid' };
     if (options.sort !== undefined && !['price','ilvl','dps','pdps','edps','indexed','rarity'].includes(options.sort) || options.order !== undefined && !['asc','desc'].includes(options.order)) return { ok: false, code: 'invalid' };
     if (options.sort && ['dps','pdps','edps'].includes(options.sort) && !context.rows.some(row => row.computed && row.candidates.length)) return { ok: false, code: 'invalid' };
     const previous = { page: context.page, sort: context.sort, order: context.order, resultQuery: context.resultQuery, queryKey: context.queryKey, version: context.version, whispers: context.whispers };
@@ -1478,11 +1567,10 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.gameSnapshot, (): GameSnapshot => buildSnapshot(settingsStore.load(), diag));
 
   let toolCaptureGeneration=0;
-  ipcMain.handle(IpcChannel.toolCaptureCancel,async event=>{if(isSettingsSender(event.sender)||event.sender===overlay?.window.webContents){toolCaptureGeneration++;overlay?.send(IpcChannel.captureProgress,{phase:'cancelled'});const deadline=Date.now()+1000;while(relicCapturePending&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));}});
-  let relicCapturePending = false;
+  ipcMain.handle(IpcChannel.toolCaptureCancel,async event=>{if(isSettingsSender(event.sender)||isBuildsSender(event.sender)||event.sender===overlay?.window.webContents){toolCaptureGeneration++;overlay?.send(IpcChannel.captureProgress,{phase:'cancelled'});const deadline=Date.now()+1000;while(relicCapturePending&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));}});
   const captureToolItem = async (sender: unknown, fromCraft = false): Promise<{ ok: true; text: string } | { ok: false; code: CaptureError }> => {
     const generation=toolCaptureGeneration;
-    const authorized = () => generation===toolCaptureGeneration && (isSettingsSender(sender) || sender === overlay?.window.webContents);
+    const authorized = () => generation===toolCaptureGeneration && (isSettingsSender(sender) || isBuildsSender(sender) || sender === overlay?.window.webContents);
     const failure = (code: CaptureError) => {
       diag.log('info', fromCraft ? 'craft-capture' : 'relic-capture', code);
       overlay?.send(IpcChannel.captureProgress,code==='disabled'&&generation!==toolCaptureGeneration?{phase:'cancelled'}:{phase:'error',error:code});
@@ -1491,6 +1579,7 @@ function registerIpc(): void {
     if (!authorized()) return failure('disabled');
     if (relicCapturePending || trialCapturePending) return failure('busy');
     relicCapturePending = true;
+    const restoreBuilds = isBuildsSender(sender) ? hideBuildsForCapture() : () => {};
     try {
       if (fromCraft && isSettingsSender(sender)) hideSettingsWindow();
       overlay?.setInputFocus(false);overlay?.setVisible(true);
@@ -1514,7 +1603,7 @@ function registerIpc(): void {
         hoveredPriceBusy = false;
       }
     } catch { return failure('input-error'); }
-    finally { relicCapturePending = false; }
+    finally { relicCapturePending = false; restoreBuilds(); }
   };
   let pendingFilterItem:string|null=null;
   ipcMain.handle(IpcChannel.filterItemTake,event=>{if(!isSettingsSender(event.sender))return null;const item=pendingFilterItem;pendingFilterItem=null;return item;});
@@ -1524,7 +1613,7 @@ function registerIpc(): void {
     if(action==='market'){hideSettingsWindow();showMarketWindow();return;}
     if(typeof action==='string'&&moduleActions.includes(action as ModuleAction)){hideSettingsWindow();runModuleShortcut(action as ModuleAction,true);}
   });
-  const companionSender=(sender:unknown)=>isSettingsSender(sender)||sender===overlay?.window.webContents;
+  const companionSender=(sender:unknown)=>isSettingsSender(sender)||isBuildsSender(sender)||sender===overlay?.window.webContents;
   ipcMain.handle(IpcChannel.templeProject,(event,plan:TemplePlan,candidate?:unknown)=>{
     if(!companionSender(event.sender)||!validTemple(plan)||!plan.scan||(candidate!==undefined&&(typeof candidate!=='string'||!Object.hasOwn(templeRooms,candidate))))throw Error('Invalid temple projection');
     hideSettingsWindow();overlay?.setInputFocus(false);overlay?.setVisible(true);overlay?.send(IpcChannel.templeProject,{plan,candidate});
@@ -1590,6 +1679,37 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.utilityShow, (event, name: unknown) => {
     if (!isSettingsSender(event.sender) || !['inventory', 'instilling', 'ritual', 'quick', 'history', 'gear', 'layouts', 'sales', 'stashSearch', 'expedition', 'temple'].includes(String(name))) return;
     hideSettingsWindow(); overlay?.setVisible(true); overlay?.send(IpcChannel.utilityShow, name);
+  });
+  ipcMain.handle(IpcChannel.pob2Status,event=>{if(!isBuildsSender(event.sender))throw Error('Unauthorized');return pob2Engine.status();});
+  ipcMain.handle(IpcChannel.pob2Connect,async event=>{
+    if(!isBuildsSender(event.sender))throw Error('Unauthorized');
+    const chosen=await dialog.showOpenDialog({title:activeLang()==='ru'?'Папка headless-ядра PoB2':'PoB2 headless engine folder',properties:['openDirectory']});
+    return chosen.canceled||!chosen.filePaths[0]?null:pob2Engine.connect(chosen.filePaths[0]);
+  });
+  ipcMain.handle(IpcChannel.pob2Calculate,(event,request:import('../shared/pob2').Pob2Request)=>{if(!isBuildsSender(event.sender))throw Error('Unauthorized');return pob2Engine.calculate(request);});
+  ipcMain.handle(IpcChannel.buildImportSource, (event, source: unknown) => {
+    if (!isBuildsSender(event.sender)) throw Error('Unauthorized');
+    return loadBuildSource(source);
+  });
+  ipcMain.handle(IpcChannel.buildExport, async (event, profile: import('../core/features/build-profile').BuildProfile) => {
+    if (!isBuildsSender(event.sender)) throw Error('Unauthorized');
+    const body = exportBuildDocument(profile);
+    if (Buffer.byteLength(body) > 1024 * 1024) throw Error('build.importTooLarge');
+    const chosen = await dialog.showOpenDialog({ title: activeLang() === 'ru' ? 'Папка экспорта билда' : 'Build export folder', properties: ['openDirectory'] });
+    if (chosen.canceled || !chosen.filePaths[0]) return null;
+    const file = path.join(chosen.filePaths[0], `ExileCompass-Build-${Date.now()}-${randomUUID().slice(0,8)}.json`);
+    fs.writeFileSync(file, body, { flag: 'wx' });
+    return file;
+  });
+  const trackedBuildWindows = new WeakSet<BrowserWindow>();
+  ipcMain.handle(IpcChannel.buildsWindowOpen, event => {
+    if (!isSettingsSender(event.sender) && !isBuildsSender(event.sender) && event.sender !== overlay?.window.webContents) throw Error('Unauthorized');
+    const window = openBuildsWindow();
+    if (!trackedBuildWindows.has(window)) {
+      trackedBuildWindows.add(window);
+      window.on('close', () => { toolCaptureGeneration++; });
+      window.webContents.on('did-start-loading', () => { toolCaptureGeneration++; });
+    }
   });
   ipcMain.handle(IpcChannel.craftCapture, event => captureToolItem(event.sender, true));
   ipcMain.handle(IpcChannel.relicCapture, async event => {
@@ -1681,20 +1801,52 @@ function registerIpc(): void {
   const campaignMapLibrary=new CampaignMapLibrary(()=>profile.file('campaign-layouts'));
   const isCampaignReader=(sender:unknown)=>isSettingsSender(sender)||sender===overlay?.window.webContents;
   const campaignCatalogStore = new CampaignCatalogStore(() => profile.file('campaign-catalog'));
+  ipcMain.handle(IpcChannel.cloneFrameDragCancel,event=>{if(isSettingsSender(event.sender)||event.sender===overlay?.window.webContents)cancelCloneFrameDrag();});
+  ipcMain.handle(IpcChannel.cloneFrameDrag, (event,raw:CloneFrameDragRequest)=>{
+    if(!isSettingsSender(event.sender))throw Error('Settings only');
+    if(!raw||!validCloneFrames(raw.frames)||!raw.frames.some(f=>f.id===raw.id&&f.enabled)||!raw.grab||![raw.grab.x,raw.grab.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw Error('Invalid skill placement');
+    if(raw.opacity!==undefined&&(!Number.isFinite(raw.opacity)||raw.opacity<.2||raw.opacity>1))throw Error('Invalid skill opacity');
+    if(raw.thumbnails&&(!Object.entries(raw.thumbnails).every(([id,image])=>raw.frames.some(f=>f.id===id)&&typeof image==='string'&&image.length<400000&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/u.test(image))||Object.keys(raw.thumbnails).length>8))throw Error('Invalid skill thumbnails');
+    if(cloneFrameDrag||frameEditor||trialCapturePending||relicCapturePending||!overlay||!rendererLoadedAt)throw Error('Editor busy');
+    const state=currentGameWindow(settingsStore.load()),bounds=state.bounds;
+    if(!bounds||!state.detected||state.minimized||!state.processId)throw Error('No game window');
+    const request=structuredClone(raw),gamePid=state.processId,begin=Date.now();
+    cloneFramePointerButtons();
+    const restore=hideSettingsForStashFrame(),resume=priceShortcut.suspend();
+    try{stashNavigator?.disarm();overlay.followGameWindow(bounds,false);overlay.setContentVisible(true);overlay.setVisible(true);}catch(error){resume();restore();throw error;}
+    return new Promise<import('../core/features/clone-frames').CloneFrame[]|null>(resolve=>{
+      let first=true;
+      const finish=(frames:import('../core/features/clone-frames').CloneFrame[]|null)=>{
+        const editing=cloneFrameDrag;cloneFrameDrag=null;if(editing)clearInterval(editing.timer);
+        overlayInteractive=false;
+        for(const cleanup of [()=>cloneFrameReader.stop(),()=>overlay?.send(IpcChannel.cloneFrameDragChanged,null),()=>overlay?.setInputFocus(false),()=>overlay?.setInteractive(false),resume,restore]){try{cleanup();}catch{diag.log('warn','skill-drag','Could not finish a placement cleanup step');}}
+        resolve(frames);
+      };
+      const session=new CloneFrameDragSession(request,bounds,begin,view=>{overlay?.send(IpcChannel.cloneFrameDragChanged,{...view,...(first?{thumbnails:request.thumbnails??{},opacity:request.opacity??1}:{})});first=false;},finish);
+      const tick=()=>{try{
+        const current=currentGameWindow(settingsStore.load()),cursor=screen.getCursorScreenPoint();
+        if(!isSettingsSender(event.sender)||current.processId!==gamePid||!current.bounds||current.minimized||JSON.stringify(current.bounds)!==JSON.stringify(bounds)||(!current.foreground&&Date.now()-begin>750)){session.cancel();return;}
+        session.tick({x:cursor.x-bounds.x,y:cursor.y-bounds.y,...cloneFramePointerButtons()},Date.now());
+      }catch{session.cancel();}};
+      cloneFrameDrag={session,timer:setInterval(tick,16)};tick();
+    });
+  });
   ipcMain.handle(IpcChannel.cloneFramesRead, async event => {
     if (event.sender !== overlay?.window.webContents) throw Error('Overlay only');
     const settings = settingsStore.load(), state = currentGameWindow(settings), bounds = state.detected ?? state.bounds;
-    if (!state.foreground || state.minimized || !bounds || !state.processId || !overlay?.window.isVisible() || trialCapturePending || relicCapturePending || !settings.cloneFrames.some(f => f.enabled)) { cloneFrameReader.stop(); return []; }
+    const frames=cloneFrameDrag?.session.frames??settings.cloneFrames;
+    if (!state.foreground || state.minimized || !bounds || !state.processId || !overlay?.window.isVisible() || trialCapturePending || relicCapturePending || (!cloneFrameDrag&&!settings.cloneFramesEnabled) || !frames.some(f => f.enabled)) { cloneFrameReader.stop(); return []; }
     if (cloneFrameReading || Date.now() - cloneFrameLastRead < 80) return [];
     cloneFrameReading = true; cloneFrameLastRead = Date.now();
     try {
-      const images = await cloneFrameReader.read(state.processId, bounds, settings.cloneFrames);
+      const images = await cloneFrameReader.read(state.processId, bounds, frames);
       const current = currentGameWindow(settingsStore.load()), currentBounds = current.detected ?? current.bounds;
       if (!current.foreground || current.processId !== state.processId || JSON.stringify(currentBounds) !== JSON.stringify(bounds)) return [];
       return images;
     } finally { cloneFrameReading = false; }
   });
   ipcMain.handle(IpcChannel.campaignCatalogSourceOpen, async event => { if (!isSettingsSender(event.sender)) throw Error('Settings only'); await shell.openExternal(exileUiRepository); });
+  ipcMain.handle(IpcChannel.buildCatalogueSourceOpen, async event => { if (!isSettingsSender(event.sender)) throw Error('Settings only'); await shell.openExternal(buildCatalogueRepository); });
   ipcMain.handle(IpcChannel.campaignCatalog, event => { if (!isCampaignReader(event.sender)) throw Error('Overlay/settings only'); return campaignCatalogStore.catalog(); });
   ipcMain.handle(IpcChannel.campaignCatalogRead, (event, areaId: string, key: string) => { if (!isCampaignReader(event.sender) || typeof areaId !== 'string' || typeof key !== 'string') throw Error('Invalid catalogue request'); return campaignCatalogStore.read(areaId, key); });
   ipcMain.handle(IpcChannel.campaignCatalogInstall, async (event, local: boolean) => {
@@ -1793,11 +1945,12 @@ function registerIpc(): void {
     if(isSettingsSender(armed.sender))armed.sender.send(IpcChannel.campaignSampleResult,result);
   };
   const captureToolScreen = async (event: Electron.IpcMainInvokeEvent,rawArea?:unknown,kind?:unknown,withArea=false) => {
-    if(kind!==undefined&&kind!=='temple'&&kind!=='relic-altar'&&kind!=='clone-frames')return null;
+    if(kind!==undefined&&kind!=='temple'&&kind!=='relic-altar'&&kind!=='clone-frames'&&kind!=='skill-name')return null;
     const allowed=()=>isSettingsSender(event.sender)||(kind==='temple'&&event.sender===overlay?.window.webContents);
     let area:TrialCaptureArea|undefined;
+    let gameSize: {width:number;height:number}|undefined;
     try{area=optionalTrialCaptureArea(rawArea);}catch{return null;}
-    if (!allowed() || process.platform !== 'win32' || trialCapturePending) return null;
+    if (cloneFrameDrag || !allowed() || process.platform !== 'win32' || trialCapturePending) return null;
     if(relicCapturePending)return null;
     trialCapturePending = true;
     const generation=toolCaptureGeneration;
@@ -1805,21 +1958,70 @@ function registerIpc(): void {
       const image = await trialCaptureSession({
         hideSettings:hideSettingsForStashFrame,
         showOverlay:visible=>{overlay?.setInputFocus(false);overlay?.setVisible(visible);},
-        progress:state=>{const progress=kind==='temple'||kind==='relic-altar'||kind==='clone-frames'?{...state,kind}:state;overlay?.send(IpcChannel.captureProgress,progress);if(kind==='clone-frames'&&allowed())event.sender.send(IpcChannel.captureProgress,progress);},
+        progress:state=>{const progress=kind==='skill-name'?{...state,kind:'clone-frames'}:kind==='temple'||kind==='relic-altar'||kind==='clone-frames'?{...state,kind}:state;overlay?.send(IpcChannel.captureProgress,progress);if((kind==='clone-frames'||kind==='skill-name')&&allowed())event.sender.send(IpcChannel.captureProgress,progress);},
         authorized:()=>generation===toolCaptureGeneration&&allowed(),
         capture:async()=>{
           const game=createGameWindowReader()();
           if(!game.foreground||!game.bounds||!game.processId)throw Error('Game must be foreground');
-          if(kind==='clone-frames')area=skillBarCaptureArea(game.bounds);
+          if(kind==='clone-frames'){area=skillBarCaptureArea(game.bounds);gameSize={width:game.bounds.width,height:game.bounds.height};}
           const root=app.getAppPath().replace(/\.asar$/i,'.asar.unpacked');
           return captureTrialScreen(path.join(root,'assets','trial-screen.ps1'),game.processId,trialCaptureBounds(game.bounds,area),kind==='clone-frames');
         },
       });
-      return withArea ? image && area ? { image, area } : null : image;
+      return withArea ? image && area ? { image, area, gameSize } : null : image;
     } finally { trialCapturePending=false; }
   };
   ipcMain.handle(IpcChannel.trialScreen,(event,area,kind)=>captureToolScreen(event,area,kind));
-  ipcMain.handle(IpcChannel.cloneFrameCapture,event=>captureToolScreen(event,undefined,'clone-frames',true));
+  ipcMain.handle(IpcChannel.trialReadTooltip, async event => {
+    if (!isSettingsSender(event.sender) || process.platform !== 'win32' || trialCapturePending || relicCapturePending || cloneFrameDrag || frameEditor || hoveredPriceBusy) return null;
+    const generation = toolCaptureGeneration;
+    const authorized = () => generation === toolCaptureGeneration && isSettingsSender(event.sender);
+    trialCapturePending = true;
+    try {
+      return await trialCaptureSession({
+        hideSettings: hideSettingsForStashFrame,
+        showOverlay: visible => { overlay?.setInputFocus(false); overlay?.setVisible(visible); },
+        progress: state => overlay?.send(IpcChannel.captureProgress, state),
+        authorized,
+        capture: async () => {
+          const port = itemCapturePort(() => true);
+          const target = port.target();
+          if (!target) throw Error('Game must be foreground');
+          const script = path.join(app.getAppPath().replace(/\.asar$/iu, '.asar.unpacked'), 'assets', 'farm-pause-reader.ps1');
+          const lines = await readAtlasScreen(script, target.processId, target.bounds, target.cursor, true);
+          const current = port.target();
+          if (!current || current.identity !== target.identity || current.processId !== target.processId ||
+            JSON.stringify(current.bounds) !== JSON.stringify(target.bounds)) return null;
+          return recognizeSekhemaTooltip(lines);
+        },
+      });
+    } finally { trialCapturePending = false; }
+  });
+  const skillSlotProfiles=new SkillSlotProfiles(()=>profile.file('skill-slot-profiles.json'),()=>diag.log('warn','skill-slots','Geometry profile could not be saved'));
+  ipcMain.handle(IpcChannel.cloneFrameCapture,async(event,force=false)=>{
+    if(typeof force!=='boolean')return null;
+    const captured=await captureToolScreen(event,undefined,'clone-frames',true);
+    if(!captured||typeof captured==='string'||!captured.gameSize)return null;
+    try {
+      const result=skillSlotProfiles.resolve(decodeMapPreview(captured.image,{width:4096,height:2048}),captured.gameSize,force);
+      diag.log('info','skill-slots',`Game area ${captured.gameSize.width}x${captured.gameSize.height}; geometry=${result.calibration}; occupied=${result.icons.length}`);
+      return {...captured,...result};
+    } catch(error) {
+      diag.log('warn','skill-slots','Geometry could not be read or saved');
+      return {...captured,icons:[],calibration:'none'};
+    }
+  });
+  ipcMain.handle(IpcChannel.skillNameCapture, async event => {
+    const generation = toolCaptureGeneration;
+    const image = await captureToolScreen(event, undefined, 'skill-name');
+    if (typeof image !== 'string' || !image || generation !== toolCaptureGeneration) return null;
+    try {
+      const root = app.getAppPath().replace(/\.asar$/i, '.asar.unpacked');
+      const language = (buildSnapshot(settingsStore.load(), diag).config?.language ?? activeLang()) === 'ru' ? 'ru' : 'en';
+      const name = await readSkillName(path.join(root, 'assets', 'farm-pause-reader.ps1'), image, language);
+      return generation === toolCaptureGeneration && isSettingsSender(event.sender) ? name : null;
+    } catch { return null; }
+  });
   ipcMain.handle(IpcChannel.settingsGet, () => settingsView());
   const rewardOverrides=new CampaignRewardOverrides(()=>profile.file('campaign-rewards.json'));
   const campaignRewardsView=()=>{
@@ -1833,6 +2035,7 @@ function registerIpc(): void {
   ipcMain.handle(IpcChannel.campaignRewardConfirm,(event,id:string,received:boolean,context:string)=>{if(!isSettingsSender(event.sender))throw Error('Settings only');const current=campaignRewardsView();if(context!==current.context)throw Error('Character changed');rewardOverrides.set(context,id,received);return campaignRewardsView();});
 
   ipcMain.handle(IpcChannel.settingsUpdate, async (_event, patch: SettingsPatch) => {
+    if (patch?.tradeButtons !== undefined && !validTradeButtonLayouts(patch.tradeButtons)) throw new Error('Invalid trade button layout');
     const replyTexts = patch?.replyTexts;
     if (replyTexts !== undefined && !validReplyTexts(replyTexts)) throw new Error('Invalid trade message templates');
     if (!isSettingsSender(_event.sender)) throw new Error('Settings only');
@@ -1855,8 +2058,11 @@ function registerIpc(): void {
     if (patch.endgame !== undefined && !validEndgame(patch.endgame)) throw new Error('Invalid endgame settings');
     if (patch.farm !== undefined && !validFarmSettings(patch.farm)) throw new Error('Invalid farm settings');
     if (patch.areaGuide !== undefined && !validAreaGuide(patch.areaGuide)) throw new Error('Invalid area guide settings');
+    if (patch.priceWindowOpacity != null && (!Number.isInteger(patch.priceWindowOpacity) || patch.priceWindowOpacity < 30 || patch.priceWindowOpacity > 100)) throw new Error('Invalid price window opacity');
     if (patch.pricePlacement !== undefined && !['center', 'cursor'].includes(patch.pricePlacement)) throw new Error('Invalid price placement');
     if (patch.priceHighlightSelectedStats !== undefined && typeof patch.priceHighlightSelectedStats !== 'boolean') throw new Error('Invalid selected stats highlighting');
+    if (patch.cloneFramesOpacity !== undefined && (!Number.isFinite(patch.cloneFramesOpacity)||patch.cloneFramesOpacity<.2||patch.cloneFramesOpacity>1)) throw Error('Invalid skill opacity');
+    if (patch.cloneFramesEnabled !== undefined && typeof patch.cloneFramesEnabled !== 'boolean') throw Error('Invalid clone frame visibility');
     if (patch.cloneFrames !== undefined && !validCloneFrames(patch.cloneFrames)) throw Error('Invalid clone frames');
     if (patch.priceShowSourceValues !== undefined && typeof patch.priceShowSourceValues !== 'boolean') throw new Error('Invalid source values visibility');
     if (patch.priceMarkerAppearance !== undefined && !validPriceMarker(patch.priceMarkerAppearance)) throw new Error('Invalid price marker appearance');
@@ -1917,6 +2123,7 @@ function registerIpc(): void {
       if (patch.stashTabs) current.stashTabs = patch.stashTabs.map(tab => ({ ...tab, name: tab.name.trim(), anchor: { ...tab.anchor }, ...(tab.folder ? { folder: { ...tab.folder, name: tab.folder.name.trim() } } : {}) }));
       if (typeof patch.doNotDisturb === 'boolean') current.doNotDisturb = patch.doNotDisturb;
       if(typeof patch.showQuestHints==='boolean')current.showQuestHints=patch.showQuestHints;
+      if (patch.tradeButtons !== undefined) current.tradeButtons = readTradeButtonLayouts(patch.tradeButtons);
       if (typeof patch.showTradeConversation === 'boolean') current.showTradeConversation = patch.showTradeConversation;
       if (replyTexts) {
         for (const id of editableReplies) {
@@ -1936,8 +2143,11 @@ function registerIpc(): void {
       if (patch.endgame !== undefined) current.endgame = patch.endgame;
       if (patch.farm !== undefined) current.farm = { ...patch.farm };
       if (patch.areaGuide !== undefined) current.areaGuide = { ...patch.areaGuide };
+      if (patch.priceWindowOpacity !== undefined) current.priceCheck.opacity = patch.priceWindowOpacity;
       if (patch.pricePlacement !== undefined) current.priceCheck.placement = patch.pricePlacement;
       if (patch.priceMarkerAppearance !== undefined) current.priceCheck.marker = { ...patch.priceMarkerAppearance };
+      if (patch.cloneFramesOpacity !== undefined) current.cloneFramesOpacity = patch.cloneFramesOpacity;
+      if (patch.cloneFramesEnabled !== undefined) { current.cloneFramesEnabled = patch.cloneFramesEnabled; cloneFrameReader.stop(); }
       if (patch.cloneFrames !== undefined) { current.cloneFrames = structuredClone(patch.cloneFrames); cloneFrameReader.stop(); }
       if (patch.priceShowSourceValues !== undefined) current.priceCheck.showSourceValues = patch.priceShowSourceValues;
       if (patch.priceHighlightSelectedStats !== undefined) current.priceCheck.highlightSelectedStats = patch.priceHighlightSelectedStats;
@@ -2011,6 +2221,7 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(IpcChannel.overlayVisible, (_event, visible: boolean) => {
+    if (!visible && cloneFrameDrag) cancelCloneFrameDrag();
     if (!visible && frameEditor) endStashFrame();
     overlay?.setVisible(Boolean(visible));
   });
@@ -2040,6 +2251,7 @@ function registerHotkeys(settings: ReturnType<SettingsStore['load']>): void {
   const handlers: Record<string, () => void> = {
     openSettings: showSettings,
     hideAll: () => {
+      if(cloneFrameDrag){cancelCloneFrameDrag();return;}
       if (frameEditor) { endStashFrame(); return; }
       if (!overlay) return;
       overlay.setVisible(!overlay.isVisible());

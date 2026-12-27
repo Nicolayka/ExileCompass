@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRateCountdown } from './use-rate-countdown';
 import { playNotificationSound, stopNotificationSound } from './notification-audio';
 import {captureProgressKey} from './capture-progress';
 import ItemToolActions from './ItemToolActions.vue';
@@ -52,7 +53,7 @@ import { cellScreenRect, toOverlayLocal } from '../core/features/stash/highlight
 import { clampPanelPosition } from '../core/platform/window/panels';
 import en from '../../locales/en.json';
 import ru from '../../locales/ru.json';
-import type { StashFrameView, DemoCard, GameSnapshot, PriceCheckView, TradeState } from '../shared/ipc';
+import type { StashFrameView, DemoCard, GameSnapshot, OverlayApi, PriceCheckView, TradeState } from '../shared/ipc';
 import { validPanelSize, type Lang, type Point, type Rect, type Size } from '../shared/types';
 
 const i18n = new I18n({ ru: ru as Dictionary, en: en as Dictionary }, 'ru');
@@ -62,6 +63,7 @@ let captureNoticeTimer:ReturnType<typeof setTimeout>|undefined;
 onBeforeUnmount(()=>clearTimeout(captureNoticeTimer));
 const overlayTheme = ref<'ornate' | 'simple'>('ornate');
 const windowOpacity = ref(90);
+const priceWindowOpacity = ref<number | null>(null);
 const updateVisible = ref(false);
 const startupVisible = ref(false);
 let startupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -175,6 +177,15 @@ watch(() => snapshot.value?.windowState, state => {
 onBeforeUnmount(() => clearTimeout(startupTimer));
 const card = ref<DemoCard | null>(null);
 const price = ref<PriceCheckView | null>(null);
+const priceListingsExpanded = ref(false);
+watch(() => price.value?.checkId, () => { priceListingsExpanded.value = false; }, { flush: 'sync' });
+const cloneDrag = ref<import('../core/features/clone-frame-drag').CloneFrameDragView|null>(null);
+const cloneDragThumbnails = ref<Record<string,string>>({});
+const cloneDragOpacity = ref(1);
+const cloneFramesOpacity = ref(1);
+const stopCloneDrag=api.onCloneFrameDrag?.(state=>{cloneDrag.value=state;if(state){if(state.thumbnails)cloneDragThumbnails.value=state.thumbnails;if(state.opacity!==undefined)cloneDragOpacity.value=state.opacity;}else{cloneDragThumbnails.value={};window.dispatchEvent(new Event('pointercancel'));void api.setInteractive(false);}});
+onBeforeUnmount(()=>stopCloneDrag?.());
+const cloneFramesEnabled = ref(true);
 const cloneFrames = ref<import('../core/features/clone-frames').CloneFrame[]>([]);
 const priceShowSourceValues = ref(true);
 const priceHighlightSelectedStats = ref(true);
@@ -284,7 +295,7 @@ async function excludeSeller(account: string) {
   catch { browseError.value = lang.value === 'en' ? 'Could not exclude seller' : 'Не удалось исключить продавца'; }
   finally { excludingSeller.value = false; }
 }
-async function browsePrice(options: { page?: number; sort?: import('../core/features/market-api/query').PriceSort; order?: 'asc' | 'desc' }): Promise<void> {
+async function browsePrice(options: Parameters<OverlayApi['browsePrice']>[2]): Promise<void> {
   const current = price.value;
   if (!current?.checkId || current.searchVersion === undefined || browsingPrice.value || refiningPrice.value) return;
   browsingPrice.value = true; browseError.value = '';
@@ -342,7 +353,7 @@ const t = (key: string, vars: Record<string, string | number> = {}, count?: numb
 /** Позиции панелей — отдельное состояние: их двигает пользователь, рамки тайника к ним не привязаны. */
 const panels = reactive<Record<string, Point>>({});
 const sizes = reactive<Record<string, Size>>({
-  price: { width: 420, height: 320 },
+  price: { width: 600, height: 640 },
   cards: { width: 420, height: 180 },
   favorites: { width: 480, height: 480 },
 });
@@ -504,11 +515,11 @@ watch(favoritesOpen, async open => {
 const pricePos = computed(() => {
   // Панель прайс-чека держим в пределах того монитора, где был вызван предмет.
   const area = stage();
-  const size = sizes.price ?? { width: 420, height: 320 };
+  const size = sizes.price ?? { width: 600, height: 640 };
   const centered = { x: (area.width - size.width) / 2, y: (area.height - size.height) / 2 };
   const desired = panels.price ?? (snapshot.value?.pricePlacement === 'cursor' && price.value?.at
     ? { x: price.value.at.x + 14, y: price.value.at.y + 14 } : centered);
-  return clampPanelPosition(desired, sizes.price ?? { width: 420, height: 320 }, area);
+  return clampPanelPosition(desired, size, area);
 });
 watch(() => [price.value?.checkId, pricePos.value.x, pricePos.value.y, sizes.price?.width, sizes.price?.height], async () => {
   await nextTick();
@@ -588,9 +599,11 @@ function rememberCapturedOffer(next: PriceCheckView): void {
   if (itemTooltip) offerItemPreviews[offer.id] = itemTooltip;
 }
 
-watch(() => Boolean((cloneFrames.value.some(frame => frame.enabled) && snapshot.value?.windowState.foreground) || (updateVisible.value || startupVisible.value) && snapshot.value?.windowState.foreground || (guideVisible.value && guideEntry.value && snapshot.value?.windowState.foreground) || (farmView.value && !farmHidden.value && snapshot.value?.windowState.foreground) || (atlas.value && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (craftingOpen.value && (snapshot.value?.windowState.foreground || craftingEditing.value)) || ((trialOpen.value || chaosOpen.value) && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (templeProjection.value && snapshot.value?.windowState.foreground) || (campaignMapOpen.value && snapshot.value?.windowState.foreground && !stashFrame.value?.editable) || captureProgress.value || utilityOpen.value || inventoryOpen.value || favoritesOpen.value || stashFrame.value || marketOpen.value || price.value || card.value || (trade.value && offersPanelOpen.value) || snapshot.value?.windowState.showFrame || highlight.value),
+watch(() => Boolean(cloneDrag.value || (cloneFramesEnabled.value && cloneFrames.value.some(frame => frame.enabled) && snapshot.value?.windowState.foreground) || (updateVisible.value || startupVisible.value) && snapshot.value?.windowState.foreground || (guideVisible.value && guideEntry.value && snapshot.value?.windowState.foreground) || (farmView.value && !farmHidden.value && snapshot.value?.windowState.foreground) || (atlas.value && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (craftingOpen.value && (snapshot.value?.windowState.foreground || craftingEditing.value)) || ((trialOpen.value || chaosOpen.value) && (snapshot.value?.windowState.foreground || atlasEditing.value)) || (templeProjection.value && snapshot.value?.windowState.foreground) || (campaignMapOpen.value && snapshot.value?.windowState.foreground && !stashFrame.value?.editable) || captureProgress.value || utilityOpen.value || inventoryOpen.value || favoritesOpen.value || stashFrame.value || marketOpen.value || price.value || card.value || (trade.value && offersPanelOpen.value) || snapshot.value?.windowState.showFrame || highlight.value),
   visible => { void api.setContentVisible(visible); }, { immediate: true, flush: 'post' });
 onBeforeUnmount(() => { void api.setContentVisible(false); });
+
+const rateSeconds = useRateCountdown(price);
 
 function priceStateText(view: PriceCheckView): string {
   switch (view.state) {
@@ -606,8 +619,14 @@ function priceStateText(view: PriceCheckView): string {
       return t('quest.item');
     case 'no-results':
       return t('price.state.noResults');
+    case 'ground-ready':
+      return t('price.ground.ready');
+    case 'ground-choice':
+      return t('price.ground.choose');
+    case 'ground-unreadable':
+      return t('price.ground.unreadable');
     case 'rate':
-      return t('price.state.rate', { seconds: Math.ceil((view.retryAfterMs ?? 0) / 1000) });
+      return rateSeconds.value > 0 ? t('price.state.rate', { seconds: rateSeconds.value }) : t('price.state.rateReady');
     case 'error':
       return t('price.state.error', { message: view.message ?? '' });
     default:
@@ -656,6 +675,8 @@ function closePrice(): void {
 async function refreshSettings(): Promise<void> {
   const settings = await api.settings();
   priceMarkerAppearance.value = { ...(settings.priceMarkerAppearance ?? defaultPriceMarker) };
+  cloneFramesOpacity.value = settings.cloneFramesOpacity ?? 1;
+  cloneFramesEnabled.value = settings.cloneFramesEnabled ?? true;
   const nextClones = settings.cloneFrames ?? [];
   if (JSON.stringify(cloneFrames.value) !== JSON.stringify(nextClones)) cloneFrames.value = nextClones;
   priceShowSourceValues.value = settings.priceShowSourceValues ?? true;
@@ -664,6 +685,7 @@ async function refreshSettings(): Promise<void> {
   riskCombinations.value=settings.endgame?.riskCombinations??[];
   overlayTheme.value = settings.overlayTheme ?? 'ornate';
   windowOpacity.value = settings.windowOpacity ?? 90;
+  priceWindowOpacity.value = settings.priceWindowOpacity ?? null;
   i18n.setLang(settings.uiLanguage === 'auto' ? (navigator.language.startsWith('ru') ? 'ru' : 'en') : settings.uiLanguage);
   lang.value = i18n.language;
   if (!settings.priceCheckEnabled && !price.value?.marketSearch) closePrice();
@@ -750,15 +772,17 @@ onMounted(async () => {
       if (next.checkId) void api.closePrice(next.checkId);
       return;
     }
-    const newSearch = price.value?.checkId !== next.checkId;
+    const newSearch = !price.value || price.value.checkId !== next.checkId;
     rememberCapturedOffer(next);
     refiningPrice.value = false;
     price.value = next;
     hover.value = null;
     if (!next.marketSearch) {
-      if (newSearch) activePanel.value = 'price';
-      delete panels.price;
-      requestAnimationFrame(() => measure('price', priceEl.value));
+      if (newSearch) {
+        activePanel.value = 'price';
+        delete panels.price;
+        requestAnimationFrame(() => measure('price', priceEl.value));
+      }
     } else if (newSearch) {
       void nextTick(() => {
         const panel = marketEl.value;
@@ -845,7 +869,7 @@ onMounted(async () => {
     <StashFrameOverlay v-if="stashFrame" :key="stashFrame.id" :session="stashFrame" :viewport="viewport" :t="t" @finish="api.finishStashFrame(stashFrame!.id, $event)" />
     <div v-if="snapshot?.windowState.showFrame" class="window-frame"><span>{{ t('window.framePreview') }}</span></div>
     <div v-if="highlight && !stashFrame" class="cell-frame" :style="{ left: highlight.x + 'px', top: highlight.y + 'px', width: highlight.width + 'px', height: highlight.height + 'px' }"></div>
-    <CloneFrames :frames="cloneFrames" :foreground="!!snapshot?.windowState.foreground && !stashFrame" :viewport="stage()" />
+    <CloneFrames :frames="cloneDrag?.frames ?? cloneFrames" :foreground="!!cloneDrag || cloneFramesEnabled && !!snapshot?.windowState.foreground && !stashFrame" :viewport="stage()" :editing="!!cloneDrag" :edit-images="cloneDragThumbnails" :active-id="cloneDrag?.activeId" :opacity="cloneDrag ? cloneDragOpacity : cloneFramesOpacity" />
     <PriceSourceMarker v-if="price && !price.marketSearch && !stashFrame" :marker="price.sourceMarker" :window="snapshot?.windowState" :appearance="priceMarkerAppearance" />
 
     <section v-if="marketMounted" v-show="marketOpen && !stashFrame?.editable" ref="marketEl" class="card ornate-panel floating market-panel"
@@ -870,17 +894,34 @@ onMounted(async () => {
       ref="priceEl"
       :class="price.marketSearch ? 'market-results' : 'card floating ornate-panel price-panel'"
       :data-overlay-panel="price.marketSearch ? undefined : 'price'" :data-overlay-active="!price.marketSearch && activePanel === 'price' || undefined"
-      :style="price.marketSearch ? undefined : { left: pricePos.x + 'px', top: pricePos.y + 'px', ...layoutSize('price') }"
+      :style="price.marketSearch ? undefined : { left: pricePos.x + 'px', top: pricePos.y + 'px', ...layoutSize('price'),
+        '--price-window-opacity': priceWindowOpacity === null ? undefined : priceWindowOpacity / 100,
+        '--price-item-opacity': priceWindowOpacity === null ? undefined : 0,
+      }"
       @mouseenter="!price.marketSearch && api.setInteractive(true)"
       @mouseleave="!price.marketSearch && api.setInteractive(false)"
     >
-      <div v-if="!price.marketSearch" class="drag" @pointerenter="api.setInteractive(true)" @pointerdown="startDrag($event, 'price', pricePos)">
+      <div v-if="!price.marketSearch" class="drag price-panel-header" @pointerenter="api.setInteractive(true)" @pointerdown="startDrag($event, 'price', pricePos)">
         ⠿ {{ t('price.title') }}
         <span v-if="price.tookMs" class="muted">{{ t('price.took', { ms: price.tookMs }) }}</span>
         <span v-if="price.favoriteName" class="muted price-favorite-name" :title="price.favoriteName">★ {{ price.favoriteName }}</span>
-        <button class="close" @pointerdown.stop @click="closePrice">×</button>
+        <button type="button" class="close" :aria-label="t('price.close')" @pointerdown.stop @click="closePrice">×</button>
       </div>
-      <PriceFilters v-if="price.checkId && !price.marketSearch" :key="price.checkId + ':' + (price.searchVersion ?? price.ranAt)" :view="price" :language="lang" :t="t" @searching="refiningPrice = $event" @favorites="favoritesOpen = true" @tools-changed="browsePrice({})" />
+      <div :class="price.marketSearch ? 'price-market-body' : 'price-panel-body'" :aria-busy="refiningPrice || browsingPrice || undefined">
+      <PriceFilters v-if="price.checkId && !price.marketSearch && !price.groundItem"
+        :key="price.checkId" :view="price" :language="lang" :t="t" auto-search :browse-busy="browsingPrice"
+        @searching="refiningPrice = $event" @favorites="favoritesOpen = true" @tools-changed="browsePrice({})">
+        <template #estimate>
+          <PriceContext :empty-message="price.state === 'ok' ? '—' : priceStateText(price) || t('priceContext.refreshing')"
+            :listings="price.state === 'ok' ? price.listings ?? [] : []" :ran-at="price.ranAt" :total="price.totalMatches" :language="lang" :t="t"
+            :refreshing="refiningPrice || browsingPrice" />
+        </template>
+      </PriceFilters>
+      <p v-if="price.groundItem && price.state !== 'ground-choice'" class="muted status">{{ price.item?.name ? t('price.ground.unique', { name: price.item.name }) : t('price.ground.base', { name: price.item?.baseType ?? '' }) }}</p>
+      <div v-if="price.groundChoices?.length" class="buttons ground-item-choices">
+        <button v-for="(base, index) in price.groundChoices" :key="base" type="button" :disabled="browsingPrice" @click="browsePrice({ groundChoice: index })">{{ base }}</button>
+      </div>
+      <p v-if="price.state === 'ground-choice' && browseError" class="status warn">{{ browseError }}</p>
       <ItemToolActions v-if="price.sourceText && !price.marketSearch && price.state !== 'quest-item'" :text="price.sourceText" :t="t" />
       <div v-if="price.marketSearch" class="market-results-header">
         <h2>{{ t('marketSearch.results') }}</h2>
@@ -891,21 +932,22 @@ onMounted(async () => {
       <div v-if="comparisonEntries.length" class="buttons comparison-actions">
         <button @click="openComparison">{{ t('price.compare.count', { count: comparisonCount }) }}</button>
       </div>
-      <p v-if="price.searchVersion && !refiningPrice && (price.state === 'ok' || price.state === 'no-results')" class="status price-search-receipt" aria-live="polite">{{ t('price.filters.receipt', { version: price.searchVersion, count: price.appliedStats ?? 0 }) }}<template v-if="price.totalMatches !== undefined && price.totalMatches !== null"> · {{ t('price.filters.total', { count: price.totalMatches }) }}</template></p>
-      <p v-if="refiningPrice" class="status" role="status">{{ t('price.filters.searching') }}</p>
-      <p v-else-if="price.state !== 'ok' && price.state !== 'quest-item'" class="status warn">{{ priceStateText(price) }}</p>
+      <p v-if="price.searchVersion && (price.state === 'ok' || price.state === 'no-results')" class="status price-search-receipt" aria-live="polite">{{ t('price.filters.receipt', { version: price.searchVersion, count: price.appliedStats ?? 0 }) }}<template v-if="price.totalMatches !== undefined && price.totalMatches !== null"> · {{ t('price.filters.total', { count: price.totalMatches }) }}</template></p>
+      <p v-if="price.state !== 'ok' && price.state !== 'quest-item' && (!price.checkId || price.marketSearch || price.groundItem)" class="status warn">{{ priceStateText(price) }}</p>
       <template v-else-if="price.state === 'ok'">
-        <p v-if="!price.sourceItem && price.item?.baseType" class="value">{{ price.item.baseType }}<template v-if="price.item.rarity && !price.marketSearch"> · {{ price.item.rarity }}</template></p>
+        <p v-if="!price.sourceItem && !price.groundItem && price.item?.baseType" class="value">{{ price.item.baseType }}<template v-if="price.item.rarity && !price.marketSearch"> · {{ price.item.rarity }}</template></p>
         <p v-if="price.appliedStats" class="status">{{ t('price.filters.applied', { count: price.appliedStats }) }}</p>
-        <p v-for="summary in price.summaries" :key="summary.currency" class="price-summary-line">
-          {{ t('price.stats', { count: summary.stats.count, median: summary.stats.median ?? '—', min: summary.stats.min ?? '—' }) }}
-          <CurrencyIcon :currency="summary.currency" :language="lang" />
-        </p>
-        <PriceContext :listings="price.listings ?? []" :ran-at="price.ranAt" :total="price.totalMatches" :language="lang" :t="t"/>
+        <PriceContext v-if="price.marketSearch || price.groundItem || !price.checkId"
+          :listings="price.listings ?? []" :ran-at="price.ranAt" :total="price.totalMatches" :language="lang" :t="t" />
+        <button v-if="!price.marketSearch" type="button" class="price-listings-disclosure"
+          :aria-expanded="priceListingsExpanded" aria-controls="price-market-listings"
+          @click="priceListingsExpanded = !priceListingsExpanded; hover = null; openedWhisper = null">
+          {{ t('price.modes.listings') }} <span>{{ price.totalMatches ?? price.availableListings ?? price.listings?.length ?? 0 }}</span>
+        </button>
+        <div v-if="price.marketSearch || priceListingsExpanded" id="price-market-listings">
         <div class="price-browse-controls">
           <div class="price-sort-buttons"><span>{{ t('price.sort.label') }}</span><button v-for="field in sortFields" :key="field" :class="{ active: (price.sort ?? 'price') === field }" :disabled="browsingPrice || refiningPrice" @click="browsePrice({ sort: field, order: field === 'price' || field === 'rarity' ? 'asc' : 'desc' })">{{ t('price.sort.' + field) }}</button><button :disabled="browsingPrice || refiningPrice" @click="browsePrice({ order: price.order === 'desc' ? 'asc' : 'desc' })" :title="t(price.order === 'desc' ? 'price.sort.desc' : 'price.sort.asc')">{{ price.order === 'desc' ? '↓' : '↑' }}</button></div>
           <div class="price-pagination"><button :disabled="browsingPrice || refiningPrice || !(price.page ?? 0)" @click="browsePrice({ page: (price.page ?? 0) - 1 })" :aria-label="t('price.page.previous')">←</button><span>{{ t('price.page.number', { page: (price.page ?? 0) + 1, pages: price.pages ?? 1 }) }}</span><button :disabled="browsingPrice || refiningPrice || (price.page ?? 0) + 1 >= (price.pages ?? 1)" @click="browsePrice({ page: (price.page ?? 0) + 1 })" :aria-label="t('price.page.next')">→</button><span class="muted">{{ t('price.page.available', { count: price.availableListings ?? price.listings?.length ?? 0 }) }}</span><InfoTip v-if="!price.marketSearch && !price.appliedStats" :text="t('price.baseOnly')" :label="t('price.info.search')" warning /></div>
-          <p v-if="browsingPrice" class="status">{{ t('price.sort.loading') }}</p>
           <p v-if="browseError" class="status warn">{{ browseError }}</p>
         </div>
         <p v-if="!price.listings?.length" class="status">{{ lang === 'en' ? 'No listings on this page after seller exclusions. Try the next page.' : 'На этой странице нет объявлений после исключения продавцов. Перейдите на следующую.' }}</p>
@@ -931,6 +973,7 @@ onMounted(async () => {
           </li>
         </ul>
         <p class="status">{{ t('price.hoverHint') }}</p>
+        </div>
       </template>
       <Teleport v-if="!whisperFromComparison || (comparisonOpen && comparisonMessageEl)"
         :to="comparisonMessageEl ?? 'body'" :disabled="!whisperFromComparison">
@@ -942,6 +985,7 @@ onMounted(async () => {
         </section>
         <p v-if="whisperStatus" class="status" role="status">{{ whisperStatus }}</p>
       </Teleport>
+      </div>
     </section>
     </Teleport>
 

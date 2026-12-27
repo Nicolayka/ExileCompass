@@ -4,7 +4,7 @@
 
 Exile Compass is a portable Path of Exile 2 overlay for Windows x64/x86, formerly MarketRitual.
 
-1. Download the matching EXE from [Releases](https://github.com/Nicolayka/Exile-Compass/releases/latest).
+1. Download the matching EXE from [Releases](https://github.com/Nicolayka/ExileCompass/releases/latest).
 2. Run it; install [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) if needed.
 3. Open Settings from the tray or your assigned shortcut. Select the PoE 2 directory under General → Game and files if detection fails.
 4. Enable Client.txt reading for trading, area transitions and the journal. Reading production_Config.ini helps detect language and configuration.

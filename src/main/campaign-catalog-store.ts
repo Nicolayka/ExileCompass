@@ -73,7 +73,7 @@ export function writeDocumentCatalog(document: CampaignMapDocument, folder: stri
   if (!validCampaignMapDocument(document)) throw Error('Invalid map document');
   const body = Buffer.from(JSON.stringify(document, null, 2));
   const catalog: CampaignCatalog = { format: 'exile-compass-campaign-catalog', version: 1, revision: 1,
-    source: 'https://github.com/Nicolayka/Exile-Compass', license: document.license ?? campaignMapLicense,
+    source: 'https://github.com/Nicolayka/ExileCompass', license: document.license ?? campaignMapLicense,
     entries: [{ areaId: document.areaId, key: '1', title: '1', kind: 'document', file: 'maps/1.json', bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }] };
   if (!validCampaignCatalog(catalog)) throw Error('Invalid map catalogue');
   fs.mkdirSync(path.join(folder, 'maps'), { recursive: true });

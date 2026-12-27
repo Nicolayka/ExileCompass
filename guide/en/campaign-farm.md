@@ -24,7 +24,7 @@ There is no complete verified catalogue of generated layouts yet. Collect your m
 
 Originals stay local. Different instances use numbered folders, and alignment is restored after restarting. Frequent writes on the game drive may cause stutter; choose another folder if needed. The budget is 2 GB; old originals are not silently removed.
 
-To contribute, manually share samples in the [pinned issue](https://github.com/Nicolayka/Exile-Compass/issues/1) or Discord with “Map samples — Act — Area”, game version and separate generations. Files are not uploaded automatically.
+To contribute, manually share samples in the [pinned issue](https://github.com/Nicolayka/ExileCompass/issues/1) or Discord with “Map samples — Act — Area”, game version and separate generations. Files are not uploaded automatically.
 
 ## Screenshots
 

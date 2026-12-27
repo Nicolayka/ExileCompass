@@ -1,3 +1,4 @@
+import { tradeStatId } from '../market-api/stat-values';
 import { parseItemString, normalizeRarity } from './item-parser';
 import { matchItemStats, statCandidateForId, validateSelectedStats, type SelectedStat } from '../market-api/stat-catalog';
 import type { PriceSort, PriceOrder } from '../market-api/query';
@@ -33,7 +34,7 @@ export function validateSavedSearch(value: unknown): SavedSearch {
   if (item.locale !== saved.locale || item.itemClass === 'unknown') throw new Error('Invalid saved item');
   const ids = new Set<string>();
   const filters = saved.filters.map(filter => {
-    if (!filter || !Number.isSafeInteger(filter.row) || filter.row < 0 || typeof filter.id !== 'string' || filter.id.length > 200 || !/^[a-z]+\.[a-zA-Z0-9_]+$/.test(filter.id) || ids.has(filter.id)) throw new Error('Invalid saved filter');
+    if (!filter || !Number.isSafeInteger(filter.row) || filter.row < 0 || typeof filter.id !== 'string' || filter.id.length > 200 || !tradeStatId.test(filter.id) || ids.has(filter.id)) throw new Error('Invalid saved filter');
     ids.add(filter.id);
     const result: SelectedStat = { row: filter.row, id: filter.id };
     for (const bound of ['min', 'max'] as const) if (filter[bound] !== undefined) {

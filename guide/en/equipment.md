@@ -40,3 +40,6 @@ Loading a filter collapses all rule lists and the composer. Editing scrolls the 
 If advanced copying leaves the clipboard unchanged, capture tries ordinary Ctrl+C once. Currency rules target the exact BaseType without equipment rarity constraints.
 
 Sample and manual rules share appearance controls: text, border and background colors, size, minimap icon, sound, volume, preview and MP3/WAV/OGG upload. Settings round-trip with the rule; custom audio is exported beside the filter. Hidden rules do not emit alert sounds.
+
+
+The independent build editor is available through the highlighted Builds button in the left settings sidebar. Profiles, the tree, items, skills and the initial calculation engine are described in the [build guide](builds.md).

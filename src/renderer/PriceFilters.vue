@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {itemStatPriority} from '../core/features/market-api/item-stat-order';
 import {corruptionUpgradeHeader,itemMetadataHeader,fixedValueStat} from '../core/features/price-check/item-sources';
+import { watchPriceRanges } from './price-range-layout';
+import PriceRangeFlyout from './PriceRangeFlyout.vue';
 import MechanicHelp from './MechanicHelp.vue';
 import { corruptedProperty } from '../core/features/price-check/item-properties';
 import { highlightRequirements } from '../core/features/price-check/requirements';
@@ -15,11 +17,21 @@ import { applySearchTemplate, type SearchTemplate } from '../core/features/price
 import { bundledLeagues, leagueLabel } from '../core/features/market-api/leagues';
 import type { Lang } from '../shared/types';
 import type { ItemTextSegment } from '../core/features/price-check/item-text';
-import { statFilterBounds, statFilterValue, type ItemStatRow, type SelectedStat } from '../core/features/market-api/stat-catalog';
-const props = defineProps<{ view: PriceCheckView; language?: Lang; t: (key: string, vars?: Record<string, string | number>) => string }>();
+import { statFilterBounds, statFilterValue, isSelectableStat, type ItemStatRow, type SelectedStat } from '../core/features/market-api/stat-catalog';
+import { widenPriceMinimum, type PriceSearchMode } from '../core/features/price-check/search-mode';
+const props = defineProps<{ view: PriceCheckView; language?: Lang; autoSearch?: boolean; browseBusy?: boolean;
+  t: (key: string, vars?: Record<string, string | number>) => string }>();
 const emit = defineEmits<{ searching: [busy: boolean]; favorites: []; toolsChanged: [] }>();
 const api = window.marketRitual;
-const busy = ref(false), error = ref('');
+const busy = ref(false), refreshing = ref(false), error = ref('');
+const modes = ['quick', 'selected', 'expanded'] as const;
+const mode = ref<PriceSearchMode>(props.view.selectedStats?.length ? 'selected' : 'quick');
+let choseMode = false;
+function chooseMode(value: PriceSearchMode) {
+  choseMode = true;
+  mode.value = value;
+  error.value = '';
+}
 const toolsOpen = ref(false), templateDialog = ref(false), templateName = ref(''), templateSaving = ref(false), templateNotice = ref('');
 const toolsManager = ref<InstanceType<typeof SearchToolsManager> | null>(null);
 const toolsMode = ref<'templates' | 'excluded'>('templates');
@@ -39,12 +51,13 @@ async function saveTemplate() {
 }
 function useTemplate(template: SearchTemplate) {
   if (busy.value || template.itemClass !== props.view.sourceItem?.itemClass) return;
-  const result = applySearchTemplate(template, rows.value.filter(row=>!row.fixedValue));
+  const result = applySearchTemplate(template, rows.value);
   // Do not silently broaden the search by dropping unavailable or ambiguous filters.
   if (result.missing.length) { templateNotice.value = l('Шаблон не применён. Недоступные свойства: ', 'Template not applied. Unavailable properties: ') + result.missing.join('; '); return; }
   closeVariants();
   for (const choice of Object.values(choices)) choice.enabled = false;
   for (const filter of result.filters){const bounds=displayBounds(filter,rows.value.find(r=>r.key===filter.row)?.candidates.find(c=>c.id===filter.id)?.inverted);Object.assign(choices[filter.row]!, { enabled: true, id: filter.id, min: bounds.min?.toString() ?? '', max: bounds.max?.toString() ?? '' });}
+  if (mode.value === 'quick') mode.value = 'selected';
   templateNotice.value = l('Применён шаблон: ', 'Applied template: ') + template.name;
 }
 const favoriteLeagueLabel = computed(() => {
@@ -68,15 +81,40 @@ async function persistFavorite(): Promise<void> {
   finally { favoriteSaving.value = false; }
 }
 function displayBounds(filter:{min?:number;max?:number},inverted:boolean|undefined){return inverted?{min:filter.max===undefined?undefined:-filter.max,max:filter.min===undefined?undefined:-filter.min}:filter;}
+const filterBlock = ref<HTMLElement | null>(null);
+const pricePanel = ref<HTMLElement | null>(null);
 const editingCombined = ref<number | null>(null);
+let stopRangeLayout: (() => void) | undefined;
 const choices = reactive<Record<number, { enabled: boolean; id: string; min: string; max: string }>>({});
 for (const row of props.view.modifiers ?? []) {
   const selected = props.view.selectedStats?.find(filter => filter.row === row.key);
   const bounds=selected?displayBounds(selected,row.candidates.find(c=>c.id===selected.id||c.alternativeIds?.includes(selected.id))?.inverted):undefined;
-  choices[row.key] = { enabled: !!selected && !row.fixedValue, id: selected?.id ?? row.preferredId ?? (row.candidates.length === 1 ? row.candidates[0]!.id : ''), min: bounds?.min?.toString() ?? '', max: bounds?.max?.toString() ?? '' };
+  choices[row.key] = { enabled: !!selected, id: selected?.id ?? row.preferredId ?? (row.candidates.length === 1 ? row.candidates[0]!.id : ''), min: bounds?.min?.toString() ?? '', max: bounds?.max?.toString() ?? '' };
 }
 watch(choices, () => { favoriteSaved.value = false; }, { deep: true });
-const rows = computed(() => props.view.modifiers ?? []);
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let refreshQueued = false;
+let lastAppliedFilters = JSON.stringify(props.view.selectedStats ?? []);
+function queuePriceRefresh() {
+  if (!props.autoSearch) return;
+  refreshQueued = true;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined;
+    if (!refreshQueued || busy.value || refreshing.value || props.browseBusy) return;
+    refreshQueued = false;
+    if (mode.value !== 'quick' && !Object.values(choices).some(choice => choice.enabled)) {
+      if (lastAppliedFilters === '[]') return;
+      mode.value = 'quick';
+    }
+    void search(false, true);
+  }, 450);
+}
+watch([mode, choices], queuePriceRefresh, { deep: true });
+watch(() => props.browseBusy, active => { if (!active && refreshQueued) queuePriceRefresh(); });
+const rows = computed(() => (props.view.modifiers ?? []).map(row => row.fixedValue
+  ? { ...row, candidates: row.candidates.filter(candidate => isSelectableStat(row, candidate)) }
+  : row));
 const variantKey = ref<number | null>(null);
 const variantRow = computed(() => rows.value.find(row => row.key === variantKey.value));
 const variantPopup = ref<HTMLElement | null>(null);
@@ -125,12 +163,15 @@ function closeVariantsOnEscape(event: KeyboardEvent): void {
   if (event.key === 'Escape' && variantKey.value !== null) { closeVariants(); event.stopPropagation(); }
 }
 onMounted(() => {
+  pricePanel.value = filterBlock.value?.closest<HTMLElement>('.price-panel') ?? null;
+  if (pricePanel.value) stopRangeLayout = watchPriceRanges(pricePanel.value);
   document.addEventListener('pointerdown', closeVariantsOutside, true);
   document.addEventListener('keydown', closeVariantsOnEscape, true);
   document.addEventListener('scroll', placeVariants, true);
   window.addEventListener('resize', placeVariants);
 });
 onBeforeUnmount(() => {
+  stopRangeLayout?.();
   closeVariants();
   document.removeEventListener('pointerdown', closeVariantsOutside, true);
   document.removeEventListener('keydown', closeVariantsOnEscape, true);
@@ -139,9 +180,15 @@ onBeforeUnmount(() => {
 });
 const rawDisplaySegments = (row: ItemStatRow) => row.candidates.some(candidate => /^property\.(lvl|str|dex|int)$/.test(candidate.id))
   ? highlightRequirements(row.segments ?? [{ text: row.text, tone: 'normal' as const }], props.view.characterStats) : row.fixedValue ? [{text:cleanFixedText(row.text),tone:'normal' as const}] : row.segments;
-const cleanFixedText=(text:string)=>fixedValueStat(text).text;
+const cleanFixedText=(text:string)=>fixedValueStat(text).text.replace(/\s*\((?:rune|руна)\)\s*$/iu, '');
+const cleanRuneSegments=(segments:ItemTextSegment[])=>{
+ const text=segments.map(segment=>segment.text).join('');
+ const end=text.replace(/\s*\((?:rune|руна)\)\s*$/iu,'').length;
+ let offset=0;
+ return segments.map(segment=>{const start=offset;offset+=segment.text.length;return {...segment,text:segment.text.slice(0,Math.max(0,end-start))};}).filter(segment=>segment.text);
+};
 const keepTogether=(text:string)=>text.replace(/энергетического щита/giu,m=>m.replace(' ','\u00a0')).replace(/Energy Shield/giu,m=>m.replace(' ','\u00a0'));
-const displaySegments=(row:ItemStatRow)=>rawDisplaySegments(row)?.map(segment=>({...segment,text:keepTogether(segment.text)}));
+const displaySegments=(row:ItemStatRow)=>cleanRuneSegments(rawDisplaySegments(row) ?? []).map(segment=>({...segment,text:keepTogether(segment.text)}));
 const rowTier=(row:ItemStatRow)=>[...new Set((row.contributions?.map(c=>c.affix)??(row.affix?[row.affix]:[])).flatMap(a=>!a||a.tier===null?[]:['T'+a.tier]))].join('+');
 const rowDetails=(row:ItemStatRow)=>row.contributions?.map(c=>c.text+(c.affix?' · '+c.affix.affix+(c.affix.tier===null?'':' · T'+c.affix.tier):'')).join('\n')??row.affix?.affix;
 const selectedCandidate = (key: number) => rows.value.find(row => row.key === key)?.candidates.find(candidate => candidate.id === choices[key]?.id);
@@ -172,7 +219,7 @@ const presentationLines = computed(() => {
   const isFixed=(line:typeof lines[number])=>line.fixedValue||line.row?.fixedValue;
   const firstFixed=lines.findIndex(isFixed);
   if(firstFixed>=0){
-    const fixed=lines.filter(isFixed).map(line=>({...line,text:cleanFixedText(line.text),segments:undefined,row:undefined,parts:undefined,fixedValue:true}));
+    const fixed=lines.filter(isFixed).map(line=>({...line,text:cleanFixedText(line.text),segments:undefined,row:line.row?.candidates.length ? line.row : undefined,parts:undefined,fixedValue:true}));
     const rest=lines.filter(line=>!isFixed(line));
     rest.splice(firstFixed,0,...fixed);
     lines.splice(0,lines.length,...rest);
@@ -180,10 +227,10 @@ const presentationLines = computed(() => {
   for(const kind of ['prefix','suffix']){const positions=lines.flatMap((line,index)=>line.row?.affix?.kind===kind?[index]:[]);const ordered=positions.map(i=>lines[i]!).sort((a,b)=>itemStatPriority(a.row!)-itemStatPriority(b.row!));positions.forEach((position,i)=>{lines[position]=ordered[i]!;});}
   const grouped: typeof lines = []; let previous = ''; let previousAffix = '';
   for (const [index, line] of lines.entries()) {
-    const groupOf = (entry: typeof line) => entry.fixedValue ? 'fixed' : entry.row?.preferredId === corruptedProperty ? 'properties' : entry.row?.affix?.kind ?? entry.row?.sourceKind ?? entry.sourceKind ?? (props.view.sourceItem?.rarity === 'unique' && entry.row && entry.row.propertyIndex === undefined && !entry.row.computed ? 'unique' : undefined) ?? (entry.row?.computed ? 'computed' : 'properties');
+    const groupOf = (entry: typeof line) => entry.fixedValue ? 'fixed' : entry.row?.preferredId === corruptedProperty ? 'properties' : (entry.row?.sourceKind === 'rune' || entry.sourceKind === 'rune' ? 'rune' : undefined) ?? entry.row?.affix?.kind ?? entry.row?.sourceKind ?? entry.sourceKind ?? (props.view.sourceItem?.rarity === 'unique' && entry.row && entry.row.propertyIndex === undefined && !entry.row.computed ? 'unique' : undefined) ?? (entry.row?.computed ? 'computed' : 'properties');
     const group = line.separator ? groupOf(lines.slice(index + 1).find(next => !next.separator) ?? line) : groupOf(line);
     const key = group;
-    if (line.separator && previous === group && ['prefix','suffix','implicit','unique','fixed'].includes(group)) continue;
+    if (line.separator && previous === group && ['prefix','suffix','implicit','unique','fixed','rune'].includes(group)) continue;
     if (!line.separator && previous && key !== previous && !grouped.at(-1)?.separator) grouped.push({ key: 'group-' + line.key, text: '', separator: true, group });
     grouped.push({ ...line, group, showGroupLabel: !line.separator && previous !== key, showTier: !!line.row?.contributions || !!line.row?.affix && previousAffix !== line.row.affix.header });
     if (!line.separator) { previous = key; previousAffix = line.row?.affix?.header ?? ''; }
@@ -207,6 +254,7 @@ function combinedPieces(line: { text: string; segments?: ItemTextSegment[]; part
   return pieces;
 }
 function combinedEditor(parts: ItemStatRow[]): ItemStatRow[] {
+  if (pricePanel.value) return parts.filter(part => choices[part.key]?.enabled && statFilterValue(rangeCandidate(part.key)) !== undefined);
   const active = parts.find(part => part.key === editingCombined.value && choices[part.key]?.enabled) ?? parts.find(part => choices[part.key]?.enabled);
   return active ? [active] : [];
 }
@@ -229,10 +277,11 @@ function initializeRange(key: number): void {
 }
 function toggle(key: number, event?: MouseEvent): void {
   if (busy.value) return;
-  const row = rows.value.find(row => row.key === key); if (!row?.candidates.length || row.fixedValue) return;
+  const row = rows.value.find(row => row.key === key); if (!row?.candidates.length) return;
   const choice = choices[key]!; choice.enabled = !choice.enabled;
   if (choice.enabled) editingCombined.value = key;
   if (choice.enabled) {
+    if (!choseMode && mode.value === 'quick') mode.value = 'selected';
     if (!choice.id) openVariants(key, event);
     initializeRange(key);
   } else if (variantKey.value === key) closeVariants();
@@ -241,19 +290,24 @@ function toggle(key: number, event?: MouseEvent): void {
 function choose(key: number, id: string): void {
   const choice = choices[key]!; choice.id = id; closeVariants();
   if (statFilterValue(selectedCandidate(key)) === undefined) { choice.min = ''; choice.max = ''; }
+  editingCombined.value = key;
   initializeRange(key); error.value = '';
 }
 const itemTitle = computed(() => props.view.sourceItem?.title ?? [props.view.item?.name, props.view.item?.baseType].filter(Boolean));
+function releaseRangeFocus(event: FocusEvent) {
+  if (event.relatedTarget instanceof HTMLInputElement && event.relatedTarget.closest('.price-filter-range')) return;
+  void api.setPriceInputFocus(false);
+}
 async function inputFocus(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   await api.setPriceInputFocus(true); if (input.isConnected) input.focus();
 }
-onBeforeUnmount(() => { emit('searching', false); void api.setPriceInputFocus(false); });
+onBeforeUnmount(() => { clearTimeout(refreshTimer); refreshQueued = false; emit('searching', false); void api.setPriceInputFocus(false); });
 function collectFilters(baseOnly = false, allowEmpty = false): SelectedStat[] | null {
   error.value = '';
   const filters: SelectedStat[] = [];
   if (!baseOnly) for (const row of rows.value) {
-    const choice = choices[row.key]!; if (!choice.enabled || row.fixedValue) continue;
+    const choice = choices[row.key]!; if (!choice.enabled) continue;
     if (!selectedCandidate(row.key)) { error.value = props.t('price.filters.choose'); return null; }
     const filter: SelectedStat = { row: row.key, id: choice.id };
     for (const bound of ['min', 'max'] as const) if (choice[bound].trim() !== '') {
@@ -271,22 +325,41 @@ function collectFilters(baseOnly = false, allowEmpty = false): SelectedStat[] | 
   if (filters.filter(filter => !filter.id.startsWith('property.')).length > 10 || (!baseOnly && !allowEmpty && !filters.length)) { error.value = props.t('price.filters.limit'); return null; }
   return filters;
 }
-async function search(baseOnly = false, favorite = false): Promise<void> {
-  if (busy.value || !props.view.checkId) return;
-  const filters = collectFilters(baseOnly, favorite);
+async function search(favorite = false, automatic = false): Promise<void> {
+  if (busy.value || refreshing.value || props.browseBusy || !props.view.checkId) return;
+  const filters = collectFilters(!favorite && mode.value === 'quick', favorite);
   if (!filters) return;
   if (favorite) {
     favoriteName.value = props.view.favoriteName ?? props.view.item?.baseType ?? props.view.sourceItem?.title.at(-1) ?? ''; favoriteDialog.value = true;
     await api.setPriceInputFocus(true); await nextTick(); if (favoriteDialog.value) favoriteInput.value?.focus(); return;
   }
-  busy.value = true; emit('searching', true);
-  try { await api.setPriceInputFocus(false); const result = await api.refinePrice(props.view.checkId, filters); if (!result.ok) error.value = props.t('price.filters.' + (result.code === 'invalid' ? 'invalidSelection' : result.code)); }
+  const requested = mode.value === 'expanded' ? filters.map(filter => {
+    const candidate = selectedCandidate(filter.row);
+    if (!candidate || isLevel(filter.row) || candidate.type === 'gem-sockets' || candidate.type === 'corrupted') return filter;
+    return widenPriceMinimum(filter, Boolean(candidate.inverted), numericStep(filter.row));
+  }) : filters;
+  const signature = JSON.stringify(requested);
+  if (automatic && signature === lastAppliedFilters) return;
+  clearTimeout(refreshTimer);
+  refreshTimer = undefined;
+  refreshQueued = false;
+  const request = automatic ? refreshing : busy;
+  request.value = true; emit('searching', true);
+  try {
+    if (!automatic) await api.setPriceInputFocus(false);
+    const result = await api.refinePrice(props.view.checkId, requested);
+    if (result.ok) lastAppliedFilters = signature;
+    else error.value = props.t('price.filters.' + (result.code === 'invalid' ? 'invalidSelection' : result.code));
+  }
   catch { error.value = props.t('price.filters.error'); }
-  finally { busy.value = false; emit('searching', false); }
+  finally {
+    request.value = false; emit('searching', false);
+    if (refreshQueued && !refreshTimer) queuePriceRefresh();
+  }
 }
 </script>
 <template>
-  <div class="price-filter-block">
+  <div ref="filterBlock" class="price-filter-block">
   <section class="price-filters price-item-details" :class="'rarity-' + (view.sourceItem?.rarity ?? 'normal')">
     <header v-if="itemTitle.length" class="price-item-header item-name-frame">
       <ItemFrameOrnament :variant="view.sourceItem?.rarity" /><div><p v-for="(line, index) in itemTitle" :key="index">{{ line }}</p></div><ItemFrameOrnament :variant="view.sourceItem?.rarity" class="item-frame-ornament-right" />
@@ -303,17 +376,19 @@ async function search(baseOnly = false, favorite = false): Promise<void> {
       <div v-else-if="line.annotation" class="price-corruption-heading" :title="line.text"><span class="price-corruption-label">{{line.annotation.title}}</span><span v-if="line.annotation.tags.length" class="price-corruption-tags">{{line.annotation.tags.join(' · ')}}</span></div>
       <div v-else-if="line.parts" class="price-filter-combined" :class="{ active: line.parts.some(part => choices[part.key]?.enabled) }">
         <p class="price-combined-text"><template v-for="(piece, index) in combinedPieces(line)" :key="index"><span v-if="piece.row" :data-stat-row="piece.row.key" class="price-combined-part" :class="{ active: choices[piece.row.key]!.enabled }" @pointerenter="choices[piece.row.key]!.enabled && (editingCombined = piece.row.key)" @focusin="editingCombined = piece.row.key"><button class="price-property-toggle" :aria-pressed="choices[piece.row.key]!.enabled" :disabled="busy || !piece.row.candidates.length" @click="toggle(piece.row.key)"><span v-for="(segment, partIndex) in piece.segments" :key="partIndex" :class="'source-text-' + segment.tone">{{ segment.text }}</span></button></span><template v-else><span v-for="(segment, partIndex) in piece.segments" :key="partIndex" :class="'source-text-' + segment.tone">{{ segment.text }}</span></template></template></p>
-        <template v-for="part in combinedEditor(line.parts)" :key="part.key"><div v-if="choices[part.key]!.enabled" class="price-combined-range" :title="part.text"><div class="price-filter-range"><label>{{ t('price.filters.from') }}<input :value="choices[part.key]!.min" type="number" :step="numericStep(part.key)" @input="setBound(part.key, 'min', $event)" :aria-label="t('price.filters.from') + ': ' + part.text" @pointerdown="inputFocus" @blur="api.setPriceInputFocus(false)" :disabled="busy" /></label><label>{{ t('price.filters.to') }}<input :value="choices[part.key]!.max" type="number" :step="numericStep(part.key)" @input="setBound(part.key, 'max', $event)" :aria-label="t('price.filters.to') + ': ' + part.text" @pointerdown="inputFocus" @blur="api.setPriceInputFocus(false)" :disabled="busy" /></label></div></div></template>
+        <PriceRangeFlyout v-for="part in combinedEditor(line.parts)" :key="part.key + '-' + !!pricePanel" :panel="pricePanel" :row-key="part.key"><div v-if="choices[part.key]!.enabled" class="price-combined-range" :title="part.text"><div class="price-filter-range"><label>{{ t('price.filters.from') }}<input :value="choices[part.key]!.min" type="number" :step="numericStep(part.key)" @input="setBound(part.key, 'min', $event)" :aria-label="t('price.filters.from') + ': ' + part.text" @pointerdown="inputFocus" @blur="releaseRangeFocus" :disabled="busy" /></label><label>{{ t('price.filters.to') }}<input :value="choices[part.key]!.max" type="number" :step="numericStep(part.key)" @input="setBound(part.key, 'max', $event)" :aria-label="t('price.filters.to') + ': ' + part.text" @pointerdown="inputFocus" @blur="releaseRangeFocus" :disabled="busy" /></label></div></div></PriceRangeFlyout>
       </div>
-      <p v-else-if="!line.row" class="price-item-info" :class="{ implicit: line.sourceKind === 'implicit', 'fixed-value-info':line.fixedValue }"><span v-if="line.fixedValue && line.showGroupLabel" class="price-affix-badge fixed-value-badge" :title="t('price.affix.fixedTitle')">{{t('price.affix.fixed')}}</span><span v-if="line.sourceKind === 'implicit' && line.showGroupLabel" class="price-affix-badge implicit-badge" :title="t('price.filters.kind.implicit')">{{ t('price.affix.implicitShort') }}</span><template v-if="line.segments?.length"><span v-for="(segment, index) in line.segments" :key="index" :class="'source-text-' + segment.tone">{{ segment.text }}</span></template><template v-else>{{ line.text }}</template></p>
+      <p v-else-if="!line.row" class="price-item-info" :class="{ implicit: line.sourceKind === 'implicit', 'fixed-value-info':line.fixedValue, 'unique-modifier': line.sourceKind === 'unique' || (line.fixedValue && view.sourceItem?.rarity === 'unique' && !line.sourceKind) }"><span v-if="line.fixedValue && line.showGroupLabel" class="price-affix-badge fixed-value-badge" :title="t('price.affix.fixedTitle')">{{t('price.affix.fixed')}}</span><span v-if="line.sourceKind === 'rune' && line.showGroupLabel" class="price-affix-badge rune-badge">{{ t('price.affix.rune') }}</span><span v-if="line.sourceKind === 'implicit' && line.showGroupLabel" class="price-affix-badge implicit-badge" :title="t('price.filters.kind.implicit')">{{ t('price.affix.implicitShort') }}</span><template v-if="line.segments?.length"><span v-for="(segment, index) in cleanRuneSegments(line.segments)" :key="index" :class="'source-text-' + segment.tone">{{ segment.text }}</span></template><template v-else>{{ cleanFixedText(line.text) }}</template></p>
       <template v-else v-for="row in [line.row]" :key="row.key">
-    <div class="price-filter-row" :class="{ active: choices[row.key]!.enabled, unavailable: !row.candidates.length, implicit: row.sourceKind === 'implicit', 'item-property': selectedCandidate(row.key)?.id.startsWith('property.'), 'affix-prefix': row.affix?.kind === 'prefix', 'affix-suffix': row.affix?.kind === 'suffix', 'computed-property': row.computed, 'aggregated-property':!!row.contributions, 'fixed-value-row':row.fixedValue }" :data-stat-row="row.key">
+    <div class="price-filter-row" :class="{ active: choices[row.key]!.enabled, unavailable: !row.candidates.length, implicit: row.sourceKind === 'implicit', 'item-property': selectedCandidate(row.key)?.id.startsWith('property.'), 'affix-prefix': row.affix?.kind === 'prefix', 'affix-suffix': row.affix?.kind === 'suffix', 'computed-property': row.computed, 'aggregated-property':!!row.contributions, 'fixed-value-row':row.fixedValue, 'unique-modifier': line.group === 'unique' || (row.fixedValue && (row.sourceKind === 'unique' || (!row.sourceKind && view.sourceItem?.rarity === 'unique'))) }" :data-stat-row="row.key">
       <div class="price-filter-line" :class="{ 'has-variants': row.candidates.length > 1 && !row.preferredId }">
-        <button class="price-property-toggle" :title="!row.candidates.length ? t(row.computed ? 'price.dps.unavailable' : 'price.filters.unknown') : statFilterValue(selectedCandidate(row.key)) === undefined && selectedCandidate(row.key)?.type !== 'corrupted' ? t(selectedCandidate(row.key)?.type === 'base-skill' ? 'price.filters.baseSkill' : 'price.filters.presence') : undefined" :aria-pressed="choices[row.key]!.enabled" :disabled="busy || !row.candidates.length" @click="toggle(row.key, $event)"><span v-if="row.fixedValue" class="price-affix-badge fixed-value-badge" :title="t('price.affix.fixedTitle')">{{t('price.affix.fixed')}}</span><span v-else-if="row.affix && line.showGroupLabel" class="price-affix-badge" :title="t('price.affix.' + row.affix.kind) + ': ' + row.affix.affix + (row.affix.tier === null ? '' : ' · T' + row.affix.tier)">{{ t('price.affix.' + row.affix.kind) }}</span><span v-else-if="row.sourceKind === 'implicit' && line.showGroupLabel" class="price-affix-badge implicit-badge" :title="t('price.filters.kind.implicit')">{{ t('price.affix.implicitShort') }}</span><span v-else-if="line.group === 'unique' && line.showGroupLabel" class="price-affix-badge">{{ t('price.affix.unique') }}</span><span class="price-property-text" :title="rowDetails(row)"><template v-if="row.segments?.length"><span v-for="(segment, index) in displaySegments(row)" :key="index" :class="'source-text-' + segment.tone">{{ segment.text }}</span></template><template v-else>{{ keepTogether(cleanFixedText(row.text)) }}</template></span></button>
-        <div v-if="choices[row.key]!.enabled && statFilterValue(rangeCandidate(row.key)) !== undefined" class="price-filter-range" :title="rangeCandidate(row.key)?.values.length === 2 ? l('Границы урона', 'Damage bounds') : undefined" @click.stop>
-          <label>{{ t('price.filters.from') }}<input :value="choices[row.key]!.min" type="number" :step="numericStep(row.key)" :min="isLevel(row.key) ? 1 : undefined" @input="setBound(row.key, 'min', $event)" :aria-label="t('price.filters.from') + ': ' + row.text" :disabled="busy" @pointerdown="inputFocus" @blur="api.setPriceInputFocus(false)" @keydown.esc="($event.target as HTMLInputElement).blur()" /></label>
-          <label>{{ t('price.filters.to') }}<input :value="choices[row.key]!.max" type="number" :step="numericStep(row.key)" :min="isLevel(row.key) ? 1 : undefined" @input="setBound(row.key, 'max', $event)" :aria-label="t('price.filters.to') + ': ' + row.text" :disabled="busy" @pointerdown="inputFocus" @blur="api.setPriceInputFocus(false)" @keydown.esc="($event.target as HTMLInputElement).blur()" /></label>
+        <button class="price-property-toggle" :title="!row.candidates.length ? t(row.computed ? 'price.dps.unavailable' : 'price.filters.unknown') : statFilterValue(selectedCandidate(row.key)) === undefined && selectedCandidate(row.key)?.type !== 'corrupted' ? t(selectedCandidate(row.key)?.type === 'base-skill' ? 'price.filters.baseSkill' : 'price.filters.presence') : undefined" :aria-pressed="choices[row.key]!.enabled" :disabled="busy || !row.candidates.length" @click="toggle(row.key, $event)"><span v-if="row.fixedValue && line.showGroupLabel" class="price-affix-badge fixed-value-badge" :title="t('price.affix.fixedTitle')">{{t('price.affix.fixed')}}</span><span v-else-if="row.sourceKind === 'rune' && line.showGroupLabel" class="price-affix-badge rune-badge">{{ t('price.affix.rune') }}</span><span v-else-if="row.affix && line.showGroupLabel" class="price-affix-badge" :title="t('price.affix.' + row.affix.kind) + ': ' + row.affix.affix + (row.affix.tier === null ? '' : ' · T' + row.affix.tier)">{{ t('price.affix.' + row.affix.kind) }}</span><span v-else-if="row.sourceKind === 'implicit' && line.showGroupLabel" class="price-affix-badge implicit-badge" :title="t('price.filters.kind.implicit')">{{ t('price.affix.implicitShort') }}</span><span v-else-if="line.group === 'unique' && line.showGroupLabel" class="price-affix-badge">{{ t('price.affix.unique') }}</span><span class="price-property-text" :title="rowDetails(row)"><template v-if="row.segments?.length"><span v-for="(segment, index) in displaySegments(row)" :key="index" :class="'source-text-' + segment.tone">{{ segment.text }}</span></template><template v-else>{{ keepTogether(cleanFixedText(row.text)) }}</template></span></button>
+        <PriceRangeFlyout v-if="choices[row.key]!.enabled && statFilterValue(rangeCandidate(row.key)) !== undefined" :key="Number(!!pricePanel)" :panel="pricePanel" :row-key="row.key">
+        <div class="price-filter-range" :title="rangeCandidate(row.key)?.values.length === 2 ? l('Границы урона', 'Damage bounds') : undefined" @click.stop>
+          <label>{{ t('price.filters.from') }}<input :value="choices[row.key]!.min" type="number" :step="numericStep(row.key)" :min="isLevel(row.key) ? 1 : undefined" @input="setBound(row.key, 'min', $event)" :aria-label="t('price.filters.from') + ': ' + row.text" :disabled="busy" @pointerdown="inputFocus" @blur="releaseRangeFocus" @keydown.esc="($event.target as HTMLInputElement).blur()" /></label>
+          <label>{{ t('price.filters.to') }}<input :value="choices[row.key]!.max" type="number" :step="numericStep(row.key)" :min="isLevel(row.key) ? 1 : undefined" @input="setBound(row.key, 'max', $event)" :aria-label="t('price.filters.to') + ': ' + row.text" :disabled="busy" @pointerdown="inputFocus" @blur="releaseRangeFocus" @keydown.esc="($event.target as HTMLInputElement).blur()" /></label>
         </div>
+        </PriceRangeFlyout>
         <button v-if="choices[row.key]!.enabled && row.candidates.length > 1 && !row.preferredId" class="price-variant-toggle" :aria-expanded="variantKey === row.key" :disabled="busy" @click="openVariants(row.key, $event)">{{ selectedCandidate(row.key) ? statKindLabel(selectedCandidate(row.key)!.type, t) : t('price.filters.choose') }}</button>
         <span v-if="line.showTier && row.affix?.tier !== null && row.affix?.tier !== undefined" class="price-affix-tier" :title="rowDetails(row)">{{rowTier(row)}}</span>
       </div>
@@ -334,11 +409,19 @@ async function search(baseOnly = false, favorite = false): Promise<void> {
       </div>
     </Teleport>
     <div v-if="view.state!=='quest-item'" class="price-actions-panel">
-      <div class="buttons price-filter-actions price-search-actions" role="group" :aria-label="t('price.info.search')"><button class="price-search-selected" :disabled="busy || favoriteSaving" @click="search(false)">{{ t(busy ? 'price.filters.searching' : 'price.filters.search') }}</button><button class="price-search-base" :disabled="busy || favoriteSaving" @click="search(true)">{{ t('price.filters.base') }}</button></div>
+      <div class="price-search-modes" role="group" :aria-label="t('price.modes.label')">
+        <button v-for="entry in modes" :key="entry" type="button" :data-price-mode="entry"
+          :aria-pressed="mode === entry" :disabled="busy || browseBusy" :title="t('price.modes.' + entry + 'Hint')"
+          @click="chooseMode(entry)">{{ t('price.modes.' + entry) }}</button>
+      </div>
+      <div v-if="$slots.estimate" class="price-action-estimate"><slot name="estimate" /></div>
+      <div class="buttons price-filter-actions price-search-actions" role="group" :aria-label="t('price.info.search')">
+        <button type="button" class="price-search-selected" :disabled="busy || refreshing || favoriteSaving || browseBusy" @click="search()">{{ t(busy || refreshing ? 'price.filters.searching' : 'price.modes.search') }}</button>
+      </div>
       <div class="price-actions-help"><MechanicHelp topic="search" :t="t"/><InfoTip :text="t('price.filters.clickHint')" :label="t('price.info.properties')" /></div>
       <div class="price-secondary-tools">
         <div class="buttons price-filter-actions price-template-actions"><button :disabled="busy || templateSaving" @click="templateDialog = !templateDialog">{{ l('Сохранить шаблон', 'Save template') }}</button><button :aria-expanded="toolsOpen && toolsMode === 'templates'" @click="showTools('templates')">{{ l('Шаблоны', 'Templates') }}</button><button :aria-expanded="toolsOpen && toolsMode === 'excluded'" @click="showTools('excluded')">{{ l('Исключённые продавцы', 'Excluded sellers') }}</button></div>
-        <div class="price-favorites-group" role="group" :aria-label="t('favorites.short')"><button class="favorite-add" :disabled="busy || favoriteSaving || view.searchVersion === undefined" :title="t('favorites.add')" :aria-label="t('favorites.add')" @click="search(false, true)">{{ favoriteSaved ? '★' : '☆' }}</button><button class="favorites-open" :title="t('favorites.short')" @click="openFavorites">{{ t('favorites.short') }}</button></div>
+        <div class="price-favorites-group" role="group" :aria-label="t('favorites.short')"><button class="favorite-add" :disabled="busy || favoriteSaving || view.searchVersion === undefined" :title="t('favorites.add')" :aria-label="t('favorites.add')" @click="search(true)">{{ favoriteSaved ? '★' : '☆' }}</button><button class="favorites-open" :title="t('favorites.short')" @click="openFavorites">{{ t('favorites.short') }}</button></div>
       </div>
     </div>
     <form v-if="templateDialog" class="favorite-save-dialog ornate-panel" @submit.prevent="saveTemplate">

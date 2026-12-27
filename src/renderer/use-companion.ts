@@ -11,7 +11,13 @@ export function useCompanion(){
    const s=await window.marketRitual.changeCompanion?.(message);
    if(!s)throw Error('Missing companion response');
    if(active){revision++;state.value=s;loaded.value=true;}return true;
-  }catch{if(active)error.value='companion.saveFailed';return false;}
+  } catch (cause) {
+   if (active) {
+    const code = cause instanceof Error ? cause.message.match(/build\.(conflict|invalidProfile|profileLimit|itemCatalogLimit)/u)?.[0] : undefined;
+    error.value = code ?? 'companion.saveFailed';
+   }
+   return false;
+  }
   finally{busy.value=false;if(pendingRefresh){pendingRefresh=false;if(active&&!error.value)void refresh();}}
  }
  let unsubscribe:(()=>void)|undefined;

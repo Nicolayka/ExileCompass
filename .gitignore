@@ -149,6 +149,7 @@ companion.json.*.tmp
 # Local recently edited filter paths
 **/recent-filters.json*
 **/settings-window.json*
+**/builds-window.json*
 **/campaign-map-samples/**
 
 **/campaign-sample-storage.json
@@ -156,3 +157,5 @@ companion.json.*.tmp
 **/campaign-layouts/**
 
 **/campaign-rewards.json
+
+**/pob2-engine-path.json*

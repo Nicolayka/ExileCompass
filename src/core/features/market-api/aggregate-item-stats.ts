@@ -8,7 +8,9 @@ export function aggregateItemStats(rows:ItemStatRow[]):ItemStatRow[]{
  const result:ItemStatRow[]=[],seen=new Map<string,ItemStatRow>();
  for(const row of rows){
   const explicit=row.candidates.find(c=>/^(?:explicit|implicit|crafted|fractured|desecrated)\.stat_/u.test(c.id));
-  if(!explicit||!explicit.values.length||row.computed||row.propertyIndex!==undefined||row.lineIndex===undefined||row.candidates.some(c=>c.values.length!==explicit.values.length||!c.values.every(Number.isFinite))||/\b(?:more|less)\b|(?:больше|меньше) /iu.test(explicit.text)){result.push(row);continue;}
+  // The hybrid mana prefix and pure spell prefix share one weapon trade roll.
+  const spellPrefix = row.affix?.kind === 'prefix' && /^(?:На #% больше урона от чар|#% more Spell Damage)$/iu.test(explicit?.text ?? '');
+  if(!explicit||!explicit.values.length||row.computed||row.propertyIndex!==undefined||row.lineIndex===undefined||row.candidates.some(c=>c.values.length!==explicit.values.length||!c.values.every(Number.isFinite))||(!spellPrefix && /\b(?:more|less)\b|(?:больше|меньше) /iu.test(explicit.text))){result.push(row);continue;}
   const key=JSON.stringify([row.sourceKind,!!row.fixedValue,row.candidates.map(c=>[c.type,c.id,c.text,[...(c.alternativeIds??[])].sort(),c.values.length]).sort()]);
   const previous=seen.get(key);
   const contribution={text:row.text,lineIndex:row.lineIndex,affix:row.affix};

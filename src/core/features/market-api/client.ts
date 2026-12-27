@@ -228,7 +228,19 @@ export class TradeClient {
     return collected;
   }
 
-  private async request(
+  private readonly pending = new Map<string, Promise<unknown>>();
+
+  private request(url: string, init: { method: string; body?: string }): Promise<unknown> {
+    const key = canonicalKey({ url, ...init });
+    const existing = this.pending.get(key);
+    if (existing) return existing;
+
+    const pending = this.fetchPayload(url, init).finally(() => this.pending.delete(key));
+    this.pending.set(key, pending);
+    return pending;
+  }
+
+  private async fetchPayload(
     url: string,
     init: { method: string; body?: string },
   ): Promise<unknown> {

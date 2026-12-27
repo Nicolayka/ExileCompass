@@ -15,7 +15,7 @@ const chapter = ref(props.area ? campaignCatalogChapter(props.area) : '');
 const image = ref(''), mosaic = ref<CampaignMosaic>(), busy = ref(false), error = ref('');
 let live = true, request = 0, unsubscribe: (() => void) | undefined;
 const areas = computed(() => [...new Set(catalog.value?.entries.map(e => e.areaId) ?? [])]);
-const sourceLabel = computed(() => catalog.value?.source.includes('/Lailloken/Exile-UI') ? 'Exile-UI / Lailloken' : catalog.value?.source.includes('/Nicolayka/Exile-Compass') ? 'Exile Compass' : catalog.value?.source);
+const sourceLabel = computed(() => catalog.value?.source.includes('/Lailloken/Exile-UI') ? 'Exile-UI / Lailloken' : catalog.value?.source.includes('/Nicolayka/ExileCompass') ? 'Exile Compass' : catalog.value?.source);
 const title = (id: string) => campaignCatalogAreaTitle(id, props.language);
 const chapters = computed(() => [...new Set(areas.value.map(campaignCatalogChapter))].sort((a,b) => a.localeCompare(b, undefined, { numeric: true })));
 const chapterAreas = computed(() => areas.value.filter(id => campaignCatalogChapter(id) === chapter.value).sort((a,b) => a.localeCompare(b, undefined, { numeric: true })));

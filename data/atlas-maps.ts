@@ -64,7 +64,7 @@ export default {
   "losttowers": {"name":["Утраченные башни","Lost Towers"],"boss":["Четца, Пернатая Чума","Chetza, the Feathered Plague"],"layout":"maze","area":"MapLostTowers"},
   "marooned": {"name":["Marooned","Marooned"],"boss":["Серат, чешуйчатый","Serath, the Scaled One"],"layout":"unknown","area":"MapMarooned"},
   "marrow": {"name":["Свалка костей","Marrow"],"boss":["Зар Уали, костяной тиран","Zar Wali, the Bone Tyrant"],"layout":"linear","area":"MapMarrow"},
-  "mausoleum": {"name":["Mausoleum","Mausoleum"],"boss":["Core of the Blight","Core of the Blight"],"layout":"unknown","area":"MapMausoleum"},
+  "mausoleum": {"name":["Mausoleum","Mausoleum"],"boss":["Раздутое омерзение","Ravaging Blightfiend"],"layout":"unknown","area":"MapMausoleum"},
   "mesa": {"name":["Плоскогорье","Mesa"],"boss":["Караш, Живущая в дюнах","Karash, The Dune Dweller"],"layout":"maze","area":"MapMesa"},
   "mezzanine": {"name":["Mezzanine","Mezzanine"],"boss":["Acheron, Priest of the Damned","Acheron, Priest of the Damned"],"layout":"unknown","area":"MapMezzanine"},
   "mineshaft": {"name":["Шахтный колодец","Mineshaft"],"boss":["Воррик, адский инженер","Vorrik, The Infernal Engineer"],"layout":"maze","area":"MapMineshaft"},

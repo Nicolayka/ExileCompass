@@ -1,5 +1,5 @@
 import type { ReleaseFetch } from './github-releases';
-export const DOWNLOADS_API = 'https://api.github.com/repos/Nicolayka/Exile-Compass/releases';
+export const DOWNLOADS_API = 'https://api.github.com/repos/Nicolayka/ExileCompass/releases';
 export type DownloadState = { total: number | null; status: 'ready' | 'error'; checkedAt?: number };
 /** Counts public release EXE assets, not unique users or source/checksum downloads. */
 export class GitHubDownloadCounter {

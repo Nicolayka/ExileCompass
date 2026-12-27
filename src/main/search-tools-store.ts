@@ -1,3 +1,4 @@
+import { tradeStatId } from '../core/features/market-api/stat-values';
 import fs from 'node:fs';
 import path from 'node:path';
 import { accountKey, type SearchTools } from '../core/features/price-check/search-tools';
@@ -19,7 +20,7 @@ export class SearchToolsStore {
       if (!t || !text(t.id, 100) || !text(t.name, 80) || !text(t.itemClass, 200) || !Array.isArray(t.filters) || !t.filters.length || t.filters.length > 64) throw new Error('Invalid template');
       const ids = new Set<string>();
       for (const f of t.filters) {
-        if (!f || !text(f.id, 200) || !/^[a-z]+\.[a-zA-Z0-9_]+$/.test(f.id) || !text(f.label, 5000) || ids.has(f.id)) throw new Error('Invalid template filter');
+        if (!f || !text(f.id, 200) || !tradeStatId.test(f.id) || !text(f.label, 5000) || ids.has(f.id)) throw new Error('Invalid template filter');
         ids.add(f.id);
         for (const bound of [f.min, f.max]) if (bound !== undefined && (typeof bound !== 'number' || !Number.isFinite(bound) || Math.abs(bound) > 1e9)) throw new Error('Invalid range');
         if (f.min !== undefined && f.max !== undefined && f.min > f.max) throw new Error('Invalid range');

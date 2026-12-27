@@ -10,7 +10,14 @@ export class StatCatalogCache {
     let catalog = bundledStats(locale);
     try {
       const saved = this.port.read(locale) as StatCatalog;
-      if (saved?.locale === locale && Number.isFinite(saved.updatedAt) && saved.updatedAt >= catalog.updatedAt && saved.updatedAt <= this.port.now() + 86400000 && Array.isArray(saved.entries)) catalog = parseStatCatalog({ result: [{ entries: saved.entries }] }, locale, saved.updatedAt);
+      if (saved?.locale === locale && Number.isFinite(saved.updatedAt) && saved.updatedAt >= catalog.updatedAt && saved.updatedAt <= this.port.now() + 86400000 && Array.isArray(saved.entries)) {
+        const restored = parseStatCatalog({ result: [{ entries: saved.entries }] }, locale, saved.updatedAt);
+        // Older versions discarded variant IDs while saving an otherwise valid catalog.
+        if (!restored.entries.some(entry => entry.id.includes('|'))) {
+          restored.entries.push(...catalog.entries.filter(entry => entry.id.includes('|')));
+        }
+        catalog = restored;
+      }
     } catch { /* Missing or invalid cache: use public bundled data. */ }
     this.entries.set(locale, catalog); return catalog;
   }

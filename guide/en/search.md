@@ -2,6 +2,8 @@
 
 # Price checks, search and comparison
 
+The price-check title and close button stay visible while scrolling. Item details and listings scroll together.
+
 ## Price checking
 
 Hover an item and use your assigned capture shortcut. Enable properties and set minimum/maximum bounds. Only filters in the trade catalogue are searchable; unknown properties never receive invented IDs.
@@ -44,7 +46,7 @@ Toggle guidance under Trading → Price check → Search. Names and instructions
 
 Unselected stats use the available width; range fields appear on the right after selecting a row. Help is kept separate from search actions.
 
-Matching additive stats share one total row regardless of stat category: for example, 30% and 31% increased armour become 61%. Original rolls and tiers remain available in the tooltip. Different conditions, sources and independent multipliers stay separate.
+Matching additive stats share one total row regardless of stat category: for example, 30% and 31% increased armour become 61%. Price checks show the combined spell damage from two weapon prefixes in one row. Original rolls and tiers remain available in the tooltip. Different conditions, sources and independent multipliers stay separate.
 
 Equipment sockets are selectable as a numeric price-check filter, including copied letter notation such as `S`. Found item previews show a “Your item” column with the captured values of matching properties, independently of search bounds. Missing or ambiguous matches stay blank. Weapons with known damage and attack speed show total, physical and elemental DPS; DPS rows are omitted when calculation data is missing.
 
@@ -70,6 +72,28 @@ DPS is available for any weapon class when attack damage and a positive attacks-
 
 In the Your item column, a green ↑ follows each value that is higher on your item, and a red ↓ follows a lower value. Equal values have no arrow. Ranges use a dash, for example 6 – 9; endpoints are compared separately. The arrow tooltip shows the numeric difference; colour indicates numeric comparison rather than whether the stat is beneficial to your character.
 
-Lines marked “— Unscalable Value” are collected in one Unscalable group with a single label. They are displayed as static text and cannot be selected as search filters or assigned numeric bounds.
+Lines marked “— Unscalable Value” are collected in one Unscalable group with a single label. All unique modifiers matched in the trade catalogue are selectable, including unscalable ones. Set bounds for numeric rolls or search for the presence of other effects. Cast time retains fractional seconds.
 
 Percentage attribute reductions remain selectable: for example, 10% reduced Dexterity matches a negative increased Dexterity roll in the trade catalogue. Modifier text and the Unscalable group are centred.
+
+
+When capturing a quality item, searches use the exact catalog base type. For example, Superior Fanatic Bow is searched as Fanatic Bow, while quality remains a separate property.
+
+Bonuses marked `(rune)` appear in a Runes group. Click a row to select it for searching and edit its numeric bounds. Matching uses the corresponding rune catalogue ID separately from explicit stats. A line without a catalogue match remains informational.
+
+Within the Runes group, the `(rune)` suffix is hidden; original search data is preserved.
+
+
+### Price check modes and estimate
+
+Choose Quick price to search by base, Selected modifiers to use your chosen rows, or Broader (−10%) to lower numeric minimums. Levels, socket counts and corruption are preserved. The estimate refreshes after a mode or filter change. Search runs the query manually. Select Trade listings to reveal individual offers.
+
+Unique Affinity modifiers appear in blue. Click a modifier row to search for its exact variant.
+
+The estimate shows the current page’s median, range with a currency icon, and sample size. The current estimate and expanded listings stay visible during refresh. Its summary uses the currency with the most prices. Expand it for the separate currency breakdown and price distribution.
+
+The price checker defaults to 600 × 640 pixels, limited by the available screen space. The item card expands to show all modifiers and description lines. Only the main price checker body scrolls when space runs out. When requests are rate-limited, a search fails or no listings match, the estimate stays in place and shows a message instead of a price.
+
+Selecting a modifier without numeric bounds or variants only highlights the row. Each selected numeric modifier has its own range editor. Editors stay available during searches and scrolling. Hover over an editor to identify a modifier that has scrolled out of view. With 120–199 pixels of space on the right, the fields use a compact layout. With less space, they move to the left or inside the card.
+
+When the trade site limits requests, the price check counts down and shows when you can search again.

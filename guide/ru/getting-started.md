@@ -4,7 +4,7 @@
 
 Exile Compass — переносимый оверлей для Path of Exile 2 на Windows x64/x86. Старое название — MarketRitual.
 
-1. Скачайте EXE нужной архитектуры со [страницы релизов](https://github.com/Nicolayka/Exile-Compass/releases/latest).
+1. Скачайте EXE нужной архитектуры со [страницы релизов](https://github.com/Nicolayka/ExileCompass/releases/latest).
 2. Запустите приложение. При необходимости установите [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 3. Откройте настройки через трей или назначенную комбинацию. В «Общие → Игра и файлы» выберите папку PoE 2, если она не определилась.
 4. Включите чтение Client.txt для торговли, переходов между областями и дневника. Чтение production_Config.ini помогает определить язык и параметры игры.

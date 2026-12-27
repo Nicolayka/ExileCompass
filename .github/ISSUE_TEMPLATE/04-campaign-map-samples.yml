@@ -8,7 +8,7 @@ body:
       value: |
         Спасибо за помощь со схемами кампании! Одна генерация локации — одно обращение.
         Thank you for contributing campaign layouts! Use one issue per area generation.
-        [Общая инструкция / Contribution guide](https://github.com/Nicolayka/Exile-Compass/issues/1)
+        [Общая инструкция / Contribution guide](https://github.com/Nicolayka/ExileCompass/issues/1)
   - type: dropdown
     id: act
     attributes:

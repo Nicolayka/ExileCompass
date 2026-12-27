@@ -27,3 +27,15 @@ Captured-item history, favourites, templates and excluded sellers speed up repea
 [![Trade conversations](../../assets/readme/en/gallery-trade-018.png)](../../assets/readme/en/gallery-trade-018.png)
 
 Trade queue actions, tabs and reply language selection use emoji; request counters remain visible. Button names appear in hover tooltips and remain available to screen readers.
+
+Outgoing cards show the seller’s character name below the item. Under Trading → Requests → Trade card buttons, configure incoming and outgoing cards independently. Check a button to show it, and drag it to reorder or move between rows. Choose one or two rows; the default uses two. Hidden buttons are listed below, with a separate reset for each direction. Alt + ← / → reorders buttons with the keyboard. Click Save to apply the layout.
+
+English reply language uses the EN label in trade cards and button settings.
+
+Buttons use compact horizontal entries. Drag the dotted handle with the mouse; the marker shows the insertion point, including in another row.
+
+For a dropped item, hover over its visible label or tooltip and run the price check. If copying times out, keep the cursor over the item and press the shortcut again. The screen result searches by base type. If several names match, choose the intended item.
+
+An exact unique name is searched by name. When only the base is recognised, the search uses its base type.
+
+Listing tooltips show flask recovery, duration and charges directly in each property line.

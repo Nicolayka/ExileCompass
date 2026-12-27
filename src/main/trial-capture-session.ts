@@ -1,10 +1,10 @@
 type Progress={kind:'trial';phase:'countdown'|'reading'|'done'|'error'|'cancelled';seconds?:number};
 /** Coordinates capture only after an explicit user request. Does not send game input. */
-export async function trialCaptureSession(ports:{
+export async function trialCaptureSession<T>(ports:{
  hideSettings:()=>()=>void;showOverlay:(visible:boolean)=>void;progress:(state:Progress)=>void;
- authorized:()=>boolean;capture:()=>Promise<string>;delay?:(ms:number)=>Promise<void>;
+ authorized:()=>boolean;capture:()=>Promise<T>;delay?:(ms:number)=>Promise<void>;
  onError?:(error:unknown)=>void;
-}):Promise<string|null>{
+}):Promise<T|''|null>{
  const delay=ports.delay??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
  const restore=ports.hideSettings();
  try{
